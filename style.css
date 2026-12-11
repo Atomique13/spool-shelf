@@ -122,6 +122,7 @@ button:disabled { opacity: .6; cursor: wait; }
   .spool-actions button { min-width: 4rem; }
   .toolbar { margin: 1rem 0; }
   .filters { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 23rem) {
   .toolbar button { padding-inline: .5rem; }
