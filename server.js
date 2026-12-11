@@ -112,6 +112,9 @@ function createApp(options = {}) {
   app.get("/login.html", file("login.html"));
   app.get("/login.js", file("login.js"));
   app.get("/style.css", file("style.css"));
+  app.get("/favicon.ico", file("favicon.ico"));
+  app.get("/site.webmanifest", file("site.webmanifest"));
+  app.use("/assets", express.static(path.join(__dirname, "assets")));
 
   app.post("/api/login", (req, res, next) => {
     const matches = (a, b) => crypto.timingSafeEqual(crypto.createHash("sha256").update(String(a ?? "")).digest(), crypto.createHash("sha256").update(b).digest());

@@ -71,6 +71,34 @@ test("login protects inventory, app files, and backups; logout ends the session"
   assert.equal((await request("/api/data")).status, 401);
 });
 
+test("favicons and home-screen icons load before sign-in with valid image formats", async (t) => {
+  const { request } = await server(t);
+  const svg = await request("/assets/icon.svg");
+  assert.equal(svg.status, 200);
+  assert.match(svg.headers.get("content-type"), /image\/svg\+xml/);
+  assert.match(await svg.text(), /<svg/);
+  const favicon = await request("/favicon.ico");
+  assert.equal(favicon.status, 200);
+  const ico = Buffer.from(await favicon.arrayBuffer());
+  assert.equal(ico.readUInt16LE(2), 1);
+  assert.equal(ico.readUInt16LE(4), 3);
+  assert.deepEqual([ico[6], ico[22], ico[38]], [16, 32, 48]);
+  const manifestResponse = await request("/site.webmanifest");
+  assert.equal(manifestResponse.status, 200);
+  assert.match(manifestResponse.headers.get("content-type"), /application\/manifest\+json/);
+  const manifest = await manifestResponse.json();
+  assert.equal(manifest.name, "Spool Shelf");
+  for (const icon of [...manifest.icons, { src: "assets/apple-touch-icon.png", sizes: "180x180" }]) {
+    const response = await request("/" + icon.src);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /image\/png/);
+    const png = Buffer.from(await response.arrayBuffer());
+    assert.equal(png.toString("ascii", 1, 4), "PNG");
+    assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), icon.sizes);
+  }
+  assert.equal((await request("/api/data")).status, 401);
+});
+
 test("saved spools and stocktake survive a new storage instance", async (t) => {
   const { login, read, write, dir } = await server(t);
   await login();

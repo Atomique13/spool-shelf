@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Spool Shelf</title>
+  <rect x="1" y="1" width="510" height="510" rx="110" fill="#202020" stroke="#3d3d3d" stroke-width="2"/>
+  <g id="mark">
+    <path d="M92 310v66h328v-66" fill="none" stroke="#969692" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="256" cy="230" r="130" fill="#e3e3dc"/>
+    <circle cx="256" cy="230" r="92" fill="#202020"/>
+    <path d="M256 230v-92m0 92-79.674 46M256 230l79.674 46" fill="none" stroke="#e3e3dc" stroke-width="24" stroke-linecap="round"/>
+    <circle cx="256" cy="230" r="42" fill="#e3e3dc"/>
+    <circle cx="256" cy="230" r="18" fill="#202020"/>
+    <path d="M256 120a110 110 0 0 1 95.263 165" fill="none" stroke="#b79b70" stroke-width="20" stroke-linecap="round"/>
+  </g>
+</svg>

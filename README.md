@@ -1,5 +1,7 @@
 # Spool Shelf
 
+<img src="assets/icon.svg" width="64" height="64" alt="Spool Shelf icon">
+
 Track filament spools, estimate what remains, and check inventory from your phone. Built with vanilla JavaScript and a small Express backend.
 
 [Usage guide](docs/usage.md) · [Docker setup](docs/deployment.md) · [Development](docs/development.md)

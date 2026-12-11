@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY server.js data-model.js app.js index.html style.css login.html login.js ./
+COPY favicon.ico site.webmanifest ./
+COPY assets/ ./assets/
 
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

@@ -66,6 +66,10 @@ async function main() {
     console.log("Starting isolated Docker smoke test...");
     await start();
     assert.equal((await request("/login.html")).status, 200);
+    assert.equal((await request("/favicon.ico")).status, 200);
+    assert.equal((await request("/assets/icon.svg")).status, 200);
+    const manifest = await (await request("/site.webmanifest")).json();
+    for (const icon of manifest.icons) assert.equal((await request("/" + icon.src)).status, 200);
     assert.equal((await request("/api/data")).status, 401);
     await login();
     assert.equal((await request("/")).status, 200);
