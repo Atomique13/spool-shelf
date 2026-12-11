@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules/
+*.log
+spool-shelf-*.json
+backups/
+.DS_Store
+Thumbs.db

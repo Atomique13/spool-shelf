@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a1a">
+<meta name="description" content="Track and recount your filament spools from your phone.">
+<title>Spool Shelf</title>
+<link rel="stylesheet" href="style.css?v=4">
+<script src="app.js?v=4" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="./" aria-label="Spool Shelf home"><span class="reel" aria-hidden="true"></span>Spool<span class="brand-accent">Shelf</span></a>
+    <button class="quiet" id="backup-button" type="button">Backup</button>
+  </div>
+</header>
+<main>
+  <section class="summary" aria-labelledby="heading">
+    <div class="summary-content">
+      <h1 id="heading">Inventory</h1>
+      <div class="metrics">
+        <div><strong id="total-spools">0</strong><span>Spools</span></div>
+        <div><strong id="total-low">0</strong><span>Low · 25%</span></div>
+        <div><strong id="total-empty">0</strong><span>Empty · 0%</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <nav aria-label="Views" class="tabs">
+      <button id="shelf-tab" aria-pressed="true" type="button">Shelf</button>
+      <button id="count-tab" aria-pressed="false" type="button">Stocktake</button>
+    </nav>
+    <button class="primary" id="add-spool" type="button"><span aria-hidden="true">＋</span> Add spool</button>
+  </div>
+
+  <section id="shelf-view" aria-label="Shelf">
+    <details class="statistics">
+      <summary>Statistics <span id="statistics-total"></span></summary>
+      <p class="hint">Whole inventory · Estimated from 1 kg per full spool.</p>
+      <p id="statistics-unknown" class="hint"></p>
+      <p id="statistics-empty" class="hint">Add spools to see your totals.</p>
+      <div class="statistics-scroll">
+        <table id="statistics-table" hidden>
+          <caption class="sr-only">Remaining filament by material and color family</caption>
+          <thead><tr><th scope="col">Material</th><th scope="col">Color</th><th scope="col">Spools</th><th scope="col">Remaining</th></tr></thead>
+          <tbody id="statistics-body"></tbody>
+        </table>
+      </div>
+    </details>
+    <div class="filters">
+      <input type="search" id="search" aria-label="Search spools" placeholder="Search spools">
+      <select id="filter" aria-label="Filter by filament remaining">
+        <option value="all">Any remaining level</option>
+        <option value="0">0% · Empty</option>
+        <option value="25">25%</option>
+        <option value="50">50%</option>
+        <option value="75">75%</option>
+        <option value="100">100% · Full</option>
+        <option value="unestimated">No percentage</option>
+      </select>
+    </div>
+    <div class="list-head"><h2>Spools</h2><span id="results"></span></div>
+    <div class="spool-list" id="shelf-list"></div>
+  </section>
+
+  <section id="count-view" aria-labelledby="count-title" hidden>
+    <div class="count-panel">
+      <h2 id="count-title">Stocktake</h2>
+      <p id="count-description"></p>
+      <progress id="count-progress" hidden value="0" max="1" aria-label="Stocktake progress"></progress>
+      <div class="count-actions">
+        <button id="start-count" class="primary" type="button">Start stocktake</button>
+        <button id="finish-count" class="primary" type="button" hidden>Finish stocktake</button>
+        <button id="cancel-count" class="quiet" type="button" hidden>Cancel stocktake</button>
+      </div>
+    </div>
+    <div id="count-lists" hidden>
+      <div class="list-head"><h2>Still to check</h2><span id="pending-count"></span></div>
+      <div class="spool-list" id="pending-list"></div>
+      <div class="list-head checked-head"><h2>Counted</h2><span id="checked-count"></span></div>
+      <div class="spool-list" id="checked-list"></div>
+    </div>
+  </section>
+  <p class="footnote">Saved in this browser.</p>
+</main>
+
+<dialog id="spool-dialog" aria-labelledby="dialog-title">
+  <form id="spool-form">
+    <div class="dialog-head"><h2 id="dialog-title">Add spool</h2><button class="quiet close" type="button" data-close="spool-dialog" aria-label="Close">×</button></div>
+    <div class="form-grid">
+      <label>Brand <input name="brand" maxlength="60" list="known-brands" autocomplete="off" placeholder="e.g. eSUN" required></label>
+      <label>Material <input name="type" maxlength="60" list="materials" autocomplete="off" value="PLA" required></label>
+      <label class="color-field">Color <input name="color" maxlength="60" placeholder="e.g. Matte black" required></label>
+    </div>
+    <datalist id="known-brands"></datalist>
+    <datalist id="materials">
+      <option value="PLA"></option><option value="PLA+"></option><option value="Matte PLA"></option>
+      <option value="Silk PLA"></option><option value="PETG"></option><option value="TPU"></option>
+      <option value="ABS"></option><option value="ASA"></option><option value="Nylon"></option>
+    </datalist>
+    <fieldset>
+      <legend>Filament remaining</legend>
+      <div class="percentage-options">
+        <label><input class="sr-only" type="radio" name="percent" value="0" required><span>0%</span></label>
+        <label><input class="sr-only" type="radio" name="percent" value="25"><span>25%</span></label>
+        <label><input class="sr-only" type="radio" name="percent" value="50"><span>50%</span></label>
+        <label><input class="sr-only" type="radio" name="percent" value="75"><span>75%</span></label>
+        <label><input class="sr-only" type="radio" name="percent" value="100"><span>100%</span></label>
+      </div>
+      <p id="previous-weight" class="hint"></p>
+    </fieldset>
+    <p id="form-status" role="status" class="hint"></p>
+    <div class="form-actions">
+      <button class="primary" id="save-spool" type="submit">Save spool</button>
+      <button class="quiet" id="save-another" type="submit">Save &amp; add another</button>
+      <button class="danger" id="remove-spool" type="button" hidden>Remove spool</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="backup-dialog" aria-labelledby="backup-title">
+  <div class="dialog-head"><h2 id="backup-title">Back up your shelf</h2><button class="quiet close" type="button" data-close="backup-dialog" aria-label="Close">×</button></div>
+  <p>Restore replaces this browser’s inventory.</p>
+  <p id="backup-status" role="status" class="hint"></p>
+  <div class="form-actions">
+    <button id="export" class="primary" type="button">Download backup</button>
+    <button id="import-button" class="quiet" type="button">Restore backup</button>
+    <input id="import" type="file" accept=".json,application/json" hidden>
+  </div>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<template id="row-template">
+  <article class="spool">
+    <span class="spool-icon" aria-hidden="true"></span>
+    <div class="spool-details"><h3></h3><div class="spool-meta"></div></div>
+    <div class="spool-weight"></div>
+    <div class="spool-actions"><button class="quiet edit" type="button">Edit</button><button class="quiet check" type="button" hidden></button></div>
+  </article>
+</template>
+</body>
+</html>
