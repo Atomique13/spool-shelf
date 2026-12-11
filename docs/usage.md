@@ -2,6 +2,8 @@
 
 [Back to README](../README.md)
 
+The [live demo](https://atomique13.github.io/spool-shelf/) starts with example inventory and a populated rack. Try any entry, brand, rack, stocktake, or JSON backup action. Changes stay in your browser, separately from your real inventory; **Reset demo** restores the examples. The demo has no login or automatic server backups.
+
 Add a spool with brand, material, color, and a remaining percentage. Material defaults to PLA. **Save & add another** keeps brand and material and clears color and percentage after a successful save.
 
 Choose a brand from the dropdown. **Brands** in the header lets you add brands before entering spools; **New** beside the dropdown adds one without leaving the spool form. Existing spool brands appear automatically. Unused brands can be removed from the list; brands in use stay available. The list is shared across devices and included in JSON backups.

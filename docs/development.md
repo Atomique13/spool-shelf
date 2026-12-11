@@ -35,3 +35,9 @@ On Windows, `.\test-local.ps1` builds and starts the [local Compose configuratio
 The Docker workflow runs tests and an AMD64 container check on pull requests, pushes to `main`/`master`, version tags (`v*`), and manual runs. Pull requests do not publish.
 
 Successful push/manual runs publish AMD64 and ARM64 images to `ghcr.io/atomique13/spool-shelf`. Tags include `sha-<full-commit>`, branch names, version and major.minor tags for version releases, and `latest` for the default branch. The workflow uses `GITHUB_TOKEN`, with package-write permission only in the publishing job.
+
+## Demo on GitHub Pages
+
+The Pages workflow publishes the demo on pushes to `main` and manual runs. `node scripts/build-demo.cjs` stages only the public app files in `_site/` and generates the README's rack preview from `demo/demo.js`. No server code, credentials, or workshop data are published. Example data is loaded only by the generated demo page; the normal app starts with your inventory.
+
+The demo opens on the rack and uses separate browser keys for its inventory and last-brand preference. It does not call the backend. Example spools are reproducible so the README preview matches the live demo; reset restores the same starting data.

@@ -7,9 +7,11 @@ const path = require("node:path");
 const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
-function app(saved = null, preferences = {}) {
+function app(saved = null, preferences = {}, demoMode = false) {
   const nodes = new Map();
   const writes = [];
+  const reads = [];
+  const requests = [];
   const stored = new Map(Object.entries(preferences));
   if (saved !== null) stored.set("spool-shelf-v1", saved);
   const element = () => ({
@@ -31,14 +33,18 @@ function app(saved = null, preferences = {}) {
     Intl, setTimeout, clearTimeout,
     document: { getElementById: get, createElement: element, querySelectorAll: () => [], querySelector: () => null },
     localStorage: {
-      getItem: (key) => stored.get(key) ?? null,
+      getItem: (key) => { reads.push(key); return stored.get(key) ?? null; },
       setItem: (key, value) => { writes.push([key, value]); stored.set(key, value); }
     }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "data-model.js"), "utf8"), context);
+  if (demoMode) {
+    context.fetch = async (...args) => { requests.push(args); throw new Error("Demo must not call the backend"); };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "demo", "demo.js"), "utf8"), context);
+  }
   vm.runInContext(source, context);
   const evaluate = (expression) => JSON.parse(JSON.stringify(vm.runInContext(expression, context)));
-  return { get, writes, evaluate, context };
+  return { get, writes, evaluate, context, stored, reads, requests };
 }
 
 function networkApp(saved = null) {
@@ -546,4 +552,57 @@ test("failed or conflicting server saves retain the form and last confirmed stat
   assert.equal(await vm.runInContext("commit({...emptyShelf(), nextId: 5})", context), false);
   assert.equal(evaluate("state.nextId"), 1);
   assert.equal(writes.length, 0);
+});
+
+test("demo starts with a populated rack without reading real inventory or calling the backend", () => {
+  const { evaluate, get, reads, requests } = app("PRIVATE_INVENTORY", { "spool-shelf-last-brand": "Private brand" }, true);
+  assert.equal(evaluate("storageMode"), "demo");
+  assert.equal(evaluate("view"), "rack");
+  assert.equal(evaluate("isBackup(state)"), true);
+  assert.ok(evaluate("state.spools.length") > 20);
+  assert.equal(get("demo-banner").hidden, false);
+  assert.equal(get("rack-grid").children.length, 12);
+  assert.ok(reads.every((key) => key.startsWith("spool-shelf-demo")));
+  assert.equal(evaluate("browserInventory"), null);
+  assert.equal(requests.length, 0);
+});
+
+test("demo edits persist separately and reset never changes a real inventory or preference", async () => {
+  const real = JSON.stringify({ version: 1, nextId: 1, spools: [], count: null, lastCount: null });
+  const instance = app(real, { "spool-shelf-last-brand": "Private brand" }, true);
+  const { evaluate, context, get, stored, writes, requests } = instance;
+  context.confirm = () => true;
+  const initial = evaluate("state");
+  assert.equal(await vm.runInContext('commit({...state, spools:state.spools.slice(1)})', context), true);
+  evaluate('rememberBrand("SUNLU"); null');
+  const edited = evaluate("state");
+  const refreshed = app(real, Object.fromEntries(stored), true);
+  assert.deepEqual(refreshed.evaluate("state"), edited);
+  assert.equal(refreshed.evaluate("lastBrand"), "SUNLU");
+  await get("reset-demo").listeners.click();
+  assert.deepEqual(evaluate("state"), initial);
+  assert.equal(stored.get("spool-shelf-v1"), real);
+  assert.equal(stored.get("spool-shelf-last-brand"), "Private brand");
+  assert.ok(writes.every(([key]) => key.startsWith("spool-shelf-demo")));
+  assert.equal(requests.length, 0);
+});
+
+test("demo remains interactive when browser persistence is unavailable", async () => {
+  const { context, evaluate, get, requests } = app(null, {}, true);
+  context.localStorage.setItem = () => { throw new Error("Storage unavailable"); };
+  const before = evaluate("state.spools.length");
+  assert.equal(await vm.runInContext('commit({...state, spools:state.spools.slice(1)})', context), true);
+  assert.equal(evaluate("state.spools.length"), before - 1);
+  assert.match(get("storage-status").textContent, /reset when you reload/);
+  assert.equal(requests.length, 0);
+});
+
+test("corrupted demo storage restores examples while normal app remains empty without user data", () => {
+  const demo = app(null, { "spool-shelf-demo-v1": "not valid JSON" }, true);
+  assert.equal(demo.evaluate("loadProblem"), false);
+  assert.equal(demo.evaluate("isBackup(state)"), true);
+  const normal = app();
+  assert.equal(normal.evaluate("state.spools.length"), 0);
+  assert.equal(normal.evaluate("demo"), null);
+  assert.equal(normal.evaluate("storageKey"), "spool-shelf-v1");
 });

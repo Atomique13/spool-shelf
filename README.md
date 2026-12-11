@@ -4,9 +4,13 @@
 
 Track filament spools, estimate what remains, and check inventory from your phone. Built with vanilla JavaScript and a small Express backend.
 
-[Usage guide](docs/usage.md) · [Docker setup](docs/deployment.md) · [Development](docs/development.md)
+[Try the demo](https://atomique13.github.io/spool-shelf/) · [Usage guide](docs/usage.md) · [Docker setup](docs/deployment.md) · [Development](docs/development.md)
+
+[![Example rack from the Spool Shelf demo](docs/preview.svg)](https://atomique13.github.io/spool-shelf/)
 
 ## Get started
+
+**Try it first:** open the demo above—no login needed. It includes example spools and a populated rack. Edits stay in your browser; **Reset demo** restores the examples.
 
 **With Docker:** set your username and password in [docker-compose.yml](docker-compose.yml), then run:
 

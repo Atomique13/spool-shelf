@@ -104,6 +104,9 @@ button:disabled { opacity: .6; cursor: wait; }
 .login-panel { width: min(100%, 22rem); margin: 0; padding: 1.5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
 .login-panel form { display: grid; gap: 1rem; }
 .login-brand { display: flex; align-items: center; }
+.demo-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; padding: .75rem; border: 1px dashed var(--line); border-radius: .4rem; background: var(--panel); }
+.demo-banner strong, .demo-banner span { display: block; font-size: .875rem; }
+.demo-banner span { margin-top: .2rem; color: var(--muted); }
 .brand-picker { display: flex; gap: .35rem; margin-top: .3rem; }
 .brand-picker select { flex: 1; min-width: 0; }
 .brand-field > label { font-size: .9rem; }

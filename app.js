@@ -1,19 +1,21 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const storageKey = "spool-shelf-v1";
+const demo = globalThis.SpoolShelfDemo ?? null;
+const storageKey = demo ? "spool-shelf-demo-v1" : "spool-shelf-v1";
+const lastBrandKey = demo ? "spool-shelf-demo-last-brand" : "spool-shelf-last-brand";
 const { emptyShelf, isWeight, isSpool, isBackup, normalizeBrand, getBrands, rackSlots, rackLabel } = ShelfData;
 const grams = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const form = $("spool-form");
 const fields = form.elements;
 
-let view = "shelf";
+let view = demo ? "rack" : "shelf";
 let editingId = null;
 let toastTimer;
-let state = emptyShelf();
+let state = demo ? demo.createInventory() : emptyShelf();
 let loadProblem = false;
-let storageMode = "local";
+let storageMode = demo ? "demo" : "local";
 let serverReady = false;
 let serverRevision = null;
 let saving = false;
@@ -26,12 +28,12 @@ try {
     const data = JSON.parse(saved);
     if (!isBackup(data)) throw new Error("Invalid inventory");
     state = data;
-    if ((data.spools.length || data.brands?.length) && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
+    if (!demo && (data.spools.length || data.brands?.length) && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
   }
 } catch {
-  loadProblem = true;
+  loadProblem = !demo;
 }
-try { lastBrand = localStorage.getItem("spool-shelf-last-brand") || ""; } catch {}
+try { lastBrand = localStorage.getItem(lastBrandKey) || ""; } catch {}
 
 function notify(message) {
   const dialog = document.querySelector("dialog[open]");
@@ -130,6 +132,11 @@ async function commit(next, restore = false) {
       next = result.data;
       serverRevision = result.revision;
       storageStatus("Saved on server.");
+    } else if (storageMode === "demo") {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        storageStatus("Demo · Saved in this browser.");
+      } catch { storageStatus("Demo · Changes reset when you reload."); }
     } else {
       localStorage.setItem(storageKey, JSON.stringify(next));
     }
@@ -513,7 +520,7 @@ function renderBrandOptions(selected = "") {
 
 function rememberBrand(brand) {
   lastBrand = normalizeBrand(brand);
-  try { localStorage.setItem("spool-shelf-last-brand", lastBrand); } catch {}
+  try { localStorage.setItem(lastBrandKey, lastBrand); } catch {}
 }
 
 function preferredBrand() {
@@ -765,7 +772,7 @@ document.querySelectorAll("[data-close]").forEach((button) => {
   button.addEventListener("click", () => $(button.dataset.close).close());
 });
 
-function downloadInventory(data, filename = "spool-shelf-" + new Date().toISOString().slice(0, 10) + ".json") {
+function downloadInventory(data, filename = (demo ? "spool-shelf-demo-" : "spool-shelf-") + new Date().toISOString().slice(0, 10) + ".json") {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -792,7 +799,7 @@ $("export").addEventListener("click", async () => {
 
 async function restoreInventory(data) {
   if (!isBackup(data)) throw new Error("Choose a valid Spool Shelf backup file.");
-  const destination = storageMode === "server" ? "the shared inventory" : "this browser’s inventory";
+  const destination = demo ? "this demo inventory" : storageMode === "server" ? "the shared inventory" : "this browser’s inventory";
   if (!confirm("Replace " + destination + " with " + data.spools.length + " spools?")) return false;
   if (!await commit(data, true)) return false;
   $("backup-dialog").close();
@@ -856,7 +863,21 @@ $("logout").addEventListener("click", async () => {
   } catch (error) { notify(error.message); }
 });
 
-if (typeof fetch === "function" && location.protocol !== "file:") connectStorage();
+$("reset-demo").addEventListener("click", async () => {
+  if (!demo || !confirm("Reset the demo examples? Your demo edits will be replaced.")) return;
+  if (await commit(demo.createInventory(), true)) {
+    rememberBrand("");
+    showView("rack");
+    notify("Demo examples restored.");
+  }
+});
+
+if (demo) {
+  $("demo-banner").hidden = false;
+  $("backup-description").textContent = "Restore replaces your demo inventory.";
+  storageStatus("Demo · Changes stay in this browser.");
+  render();
+} else if (typeof fetch === "function" && location.protocol !== "file:") connectStorage();
 else {
   render();
   if (loadProblem) notify("The saved shelf could not be opened. You can restore a backup from the Backup menu.");
