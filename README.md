@@ -20,9 +20,9 @@ With Docker running, from this folder:
 docker compose up -d --build --wait
 ```
 
-Open http://localhost:8080 or `http://YOUR-SERVER-IP:8080` from your phone. The container runs Nginx as a non-root user and has a health check.
+Open http://localhost:8080 or `http://YOUR-SERVER-IP:8080` from your phone. Nginx serves the app; the image includes a health check.
 
-To change the published port, create `.env` containing `SPOOL_SHELF_PORT=8090`, then run the command again.
+To change the published port, edit `8080:80` in `compose.yaml` (for example, `8090:80`), then run the command again.
 
 ```sh
 docker compose ps

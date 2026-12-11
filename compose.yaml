@@ -2,12 +2,4 @@ services:
   spool-shelf:
     build: .
     ports:
-      - "${SPOOL_SHELF_PORT:-8080}:8080"
-    restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
+      - "8080:80"
