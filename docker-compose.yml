@@ -1,6 +1,6 @@
 services:
   spool-shelf:
-    build: .
+    image: ghcr.io/atomique13/spool-shelf:latest
     ports:
       - "8080:80"
     volumes:

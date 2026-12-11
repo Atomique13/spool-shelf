@@ -1,0 +1,12 @@
+services:
+  spool-shelf:
+    build:
+      context: .
+    image: spool-shelf:local
+    ports:
+      - "8080:80"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - AUTH_USERNAME=admin
+      - AUTH_PASSWORD=admin
