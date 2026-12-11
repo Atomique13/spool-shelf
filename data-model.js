@@ -2,7 +2,20 @@
 (function (root) {
 const levels = [0, 25, 50, 75, 100];
 const modes = ["unknown", "full", "scale", "direct"];
-const emptyShelf = () => ({ version: 1, nextId: 1, spools: [], count: null, lastCount: null });
+const emptyShelf = () => ({ version: 1, nextId: 1, spools: [], brands: [], count: null, lastCount: null });
+
+function normalizeBrand(brand) {
+  return brand.trim().replace(/\s+/g, " ");
+}
+
+function getBrands(data) {
+  const brands = new Map();
+  for (const value of [...(data.brands ?? []), ...data.spools.map((spool) => spool.brand)]) {
+    const brand = normalizeBrand(value);
+    if (brand && !brands.has(brand.toLowerCase())) brands.set(brand.toLowerCase(), brand);
+  }
+  return [...brands.values()].sort((a, b) => a.localeCompare(b));
+}
 
 function isWeight(value, minimum = 0) {
   return typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= 100000;
@@ -25,6 +38,9 @@ function isSpool(spool) {
 function isBackup(data) {
   if (!data || data.version !== 1 || !Array.isArray(data.spools) ||
       !data.spools.every(isSpool) || !Number.isSafeInteger(data.nextId) || data.nextId < 1) return false;
+  if (data.brands !== undefined && (!Array.isArray(data.brands) ||
+      !data.brands.every((brand) => typeof brand === "string" && brand.length <= 60 && brand.trim()) ||
+      new Set(data.brands.map((brand) => normalizeBrand(brand).toLowerCase())).size !== data.brands.length)) return false;
   const ids = new Set(data.spools.map((spool) => spool.id));
   if (ids.size !== data.spools.length || data.spools.some((spool) => spool.id >= data.nextId)) return false;
   const count = data.count;
@@ -40,7 +56,7 @@ function netWeight(gross, tare) {
   return Math.round((gross - tare) * 100) / 100;
 }
 
-const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight };
+const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight, normalizeBrand, getBrands };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.ShelfData = api;
 })(globalThis);

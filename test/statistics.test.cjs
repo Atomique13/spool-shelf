@@ -14,6 +14,7 @@ function app(saved = null) {
     elements: {}, value: "", children: [], textContent: "", hidden: false,
     style: {}, classList: { toggle() {} }, listeners: {},
     addEventListener(name, handler) { this.listeners[name] = handler; }, setAttribute() {},
+    reset() {}, setCustomValidity() {},
     focus() { this.focused = true; }, close() {}, showModal() {},
     querySelector() { return element(); },
     append(...children) { this.children.push(...children); },
@@ -48,6 +49,28 @@ const response = (data, status = 200, revision = '"revision-1"') => ({
   json: async () => data,
   headers: { get: () => revision }
 });
+
+function spoolFields(instance) {
+  const { get } = instance;
+  const fields = get("spool-form").elements;
+  fields.brand = get("brand-select");
+  fields.type = get("material-input");
+  fields.color = get("color-input");
+  for (const key of ["brand", "type", "color"]) fields[key].required = true;
+  fields.type.value = "PLA";
+  fields.percent = [0, 25, 50, 75, 100].map((value) => ({ value: String(value), checked: false }));
+  Object.defineProperty(fields.percent, "value", {
+    get() { return this.find((option) => option.checked)?.value ?? ""; },
+    set(value) { this.forEach((option) => { option.checked = option.value === value; }); }
+  });
+  get("spool-form").reset = () => {
+    fields.brand.value = "";
+    fields.type.value = "PLA";
+    fields.color.value = "";
+    fields.percent.value = "";
+  };
+  return fields;
+}
 
 test("color shades combine, joined names work, ambiguous names stay separate", () => {
   const { evaluate } = app();
@@ -186,13 +209,13 @@ test("static hosting keeps browser-only mode, while expired login redirects", as
 });
 
 test("Save & add another waits for server confirmation and keeps brand and material", async () => {
-  const { get, context, writes, evaluate } = networkApp();
-  const fields = get("spool-form").elements;
-  fields.brand = { value: "eSUN", required: true };
-  fields.type = { value: "PETG", required: true };
-  fields.color = { value: "Cherry Red", required: true, focus() { this.focused = true; } };
-  fields.percent = [0, 25, 50, 75, 100].map((value) => ({ value: String(value), checked: value === 75 }));
-  Object.defineProperty(fields.percent, "value", { get() { return this.find((option) => option.checked)?.value ?? ""; } });
+  const instance = networkApp();
+  const { get, context, writes, evaluate } = instance;
+  const fields = spoolFields(instance);
+  fields.brand.value = "eSUN";
+  fields.type.value = "PETG";
+  fields.color.value = "Cherry Red";
+  fields.percent.value = "75";
   vm.runInContext('storageMode = "server"; serverReady = true; serverRevision = "old";', context);
   let release;
   let submitted;
@@ -216,6 +239,88 @@ test("Save & add another waits for server confirmation and keeps brand and mater
   assert.equal(submitted.spools[0].percent, 75);
   assert.equal(evaluate("state.spools.length"), 1);
   assert.equal(writes.length, 0);
+});
+
+test("brand dropdown combines saved brands and existing spool brands without case duplicates", () => {
+  const instance = app();
+  const fields = spoolFields(instance);
+  const { evaluate } = instance;
+  evaluate('state.brands = ["eSUN", "Bambu Lab"]; state.spools = [{brand:" ESUN "}, {brand:"Prusament"}]; renderBrandOptions("esun"); null');
+  assert.deepEqual(fields.brand.children.map((option) => option.textContent), ["Choose brand", "Bambu Lab", "eSUN", "Prusament"]);
+  assert.equal(fields.brand.value, "eSUN");
+});
+
+test("brands can be added before entering spools and duplicate names do not write again", async () => {
+  const { get, context, evaluate, writes } = app();
+  get("new-brand-name").value = "  Bambu   Lab  ";
+  await get("brand-form").listeners.submit({ preventDefault() {} });
+  assert.deepEqual(evaluate("state.brands"), ["Bambu Lab"]);
+  assert.equal(evaluate("state.spools.length"), 0);
+  assert.equal(get("new-brand-name").value, "");
+  assert.equal(get("new-brand-name").focused, true);
+  assert.equal(await vm.runInContext('saveBrand("bambu lab")', context), "Bambu Lab");
+  assert.equal(writes.length, 1);
+});
+
+test("adding a brand inside the spool form preserves the draft and selects the new brand", async () => {
+  const instance = app();
+  const { get, context, evaluate } = instance;
+  const fields = spoolFields(instance);
+  fields.type.value = "PETG";
+  fields.color.value = "Cherry Red";
+  fields.percent.value = "50";
+  get("quick-brand-name").value = "Polymaker";
+  await vm.runInContext("saveQuickBrand()", context);
+  assert.equal(fields.brand.value, "Polymaker");
+  assert.equal(fields.type.value, "PETG");
+  assert.equal(fields.color.value, "Cherry Red");
+  assert.equal(fields.percent.value, "50");
+  assert.equal(get("quick-brand").hidden, true);
+  assert.deepEqual(evaluate("state.brands"), ["Polymaker"]);
+});
+
+test("failed server brand additions preserve the draft and existing brand choices", async () => {
+  const instance = networkApp();
+  const { get, context, evaluate } = instance;
+  const fields = spoolFields(instance);
+  fields.brand.value = "eSUN";
+  fields.color.value = "Red";
+  get("quick-brand").hidden = false;
+  get("quick-brand-name").value = "Polymaker";
+  vm.runInContext('storageMode = "server"; serverReady = true; serverRevision = "old"; state.brands = ["eSUN"];', context);
+  context.fetch = async () => response({ error: "Inventory changed on another device. Refresh before saving." }, 409);
+  await vm.runInContext("saveQuickBrand()", context);
+  assert.deepEqual(evaluate("state.brands"), ["eSUN"]);
+  assert.equal(fields.brand.value, "eSUN");
+  assert.equal(fields.color.value, "Red");
+  assert.equal(get("quick-brand").hidden, false);
+  assert.equal(get("quick-brand-name").value, "Polymaker");
+});
+
+test("editing an existing spool retains its brand in the native dropdown", () => {
+  const instance = app();
+  const { evaluate } = instance;
+  const fields = spoolFields(instance);
+  evaluate('state.spools = [{id:1,brand:"eSUN",type:"PETG",color:"Red",percent:75}]; openSpool(state.spools[0]); null');
+  assert.equal(fields.brand.value, "eSUN");
+  assert.equal(fields.type.value, "PETG");
+  assert.equal(fields.color.value, "Red");
+  assert.equal(fields.percent.value, "75");
+});
+
+test("only unused brands can be removed from the manager", async () => {
+  const { get, evaluate, writes } = app();
+  evaluate('state.brands = ["Unused", "eSUN"]; state.spools = [{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:100}]; renderBrands(); null');
+  let rows = get("brand-list").children;
+  const inUse = rows.find((row) => row.children[0].textContent === "eSUN");
+  assert.equal(inUse.children[1].disabled, true);
+  await inUse.children[1].listeners.click();
+  assert.equal(writes.length, 0);
+  const unused = rows.find((row) => row.children[0].textContent === "Unused");
+  await unused.children[1].listeners.click();
+  assert.deepEqual(evaluate("state.brands"), ["eSUN"]);
+  rows = get("brand-list").children;
+  assert.equal(rows.length, 1);
 });
 
 test("failed or conflicting server saves retain the form and last confirmed state", async () => {

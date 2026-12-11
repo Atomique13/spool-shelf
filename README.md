@@ -19,7 +19,7 @@ Open [localhost:8080](http://localhost:8080) and sign in. Inventory and backups 
 ## What it does
 
 - Quickly enter spools with brand, material, color, and remaining percentage.
-- Keep brand and material when saving another spool.
+- Choose saved brands and keep brand/material when saving another spool.
 - Track counted and unchecked spools during a stocktake.
 - Total remaining kilograms by material and color family.
 - Share inventory across devices with login, backups, and JSON import/export.

@@ -6,15 +6,16 @@
 <meta name="theme-color" content="#1a1a1a">
 <meta name="description" content="Track and recount your filament spools from your phone.">
 <title>Spool Shelf</title>
-<link rel="stylesheet" href="style.css?v=5">
-<script src="data-model.js?v=5" defer></script>
-<script src="app.js?v=5" defer></script>
+<link rel="stylesheet" href="style.css?v=6">
+<script src="data-model.js?v=6" defer></script>
+<script src="app.js?v=6" defer></script>
 </head>
 <body>
 <header class="top">
   <div class="top-inner">
     <a class="brand" href="./" aria-label="Spool Shelf home"><span class="reel" aria-hidden="true"></span>Spool<span class="brand-accent">Shelf</span></a>
     <div class="header-actions">
+      <button class="quiet" id="brands-button" type="button">Brands</button>
       <button class="quiet" id="backup-button" type="button">Backup</button>
       <button class="quiet" id="logout" type="button" hidden>Sign out</button>
     </div>
@@ -99,11 +100,23 @@
   <form id="spool-form">
     <div class="dialog-head"><h2 id="dialog-title">Add spool</h2><button class="quiet close" type="button" data-close="spool-dialog" aria-label="Close">×</button></div>
     <div class="form-grid">
-      <label>Brand <input name="brand" maxlength="60" list="known-brands" autocomplete="off" placeholder="e.g. eSUN" required></label>
+      <div class="brand-field">
+        <label for="brand-select">Brand</label>
+        <div class="brand-picker">
+          <select id="brand-select" name="brand" required><option value="">Choose brand</option></select>
+          <button class="quiet" id="new-brand" type="button" aria-label="Add a new brand">New</button>
+        </div>
+        <div id="quick-brand" class="quick-brand" hidden>
+          <label>New brand <input id="quick-brand-name" maxlength="60" autocomplete="off" placeholder="e.g. eSUN"></label>
+          <div class="form-actions">
+            <button class="quiet" id="save-quick-brand" type="button">Add</button>
+            <button class="quiet" id="cancel-quick-brand" type="button">Cancel</button>
+          </div>
+        </div>
+      </div>
       <label>Material <input name="type" maxlength="60" list="materials" autocomplete="off" value="PLA" required></label>
       <label class="color-field">Color <input name="color" maxlength="60" placeholder="e.g. Matte black" required></label>
     </div>
-    <datalist id="known-brands"></datalist>
     <datalist id="materials">
       <option value="PLA"></option><option value="PLA+"></option><option value="Matte PLA"></option>
       <option value="Silk PLA"></option><option value="PETG"></option><option value="TPU"></option>
@@ -127,6 +140,17 @@
       <button class="danger" id="remove-spool" type="button" hidden>Remove spool</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="brands-dialog" aria-labelledby="brands-title">
+  <div class="dialog-head"><h2 id="brands-title">Manage brands</h2><button class="quiet close" type="button" data-close="brands-dialog" aria-label="Close">×</button></div>
+  <form id="brand-form" class="brand-form">
+    <label>New brand <input id="new-brand-name" maxlength="60" autocomplete="off" placeholder="e.g. eSUN" required></label>
+    <button class="primary" type="submit">Add brand</button>
+  </form>
+  <p id="brand-status" class="hint" role="status"></p>
+  <p id="brands-empty" class="hint">No brands yet.</p>
+  <div id="brand-list" class="brand-list"></div>
 </dialog>
 
 <dialog id="backup-dialog" aria-labelledby="backup-title">

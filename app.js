@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const storageKey = "spool-shelf-v1";
-const { emptyShelf, isWeight, isSpool, isBackup } = ShelfData;
+const { emptyShelf, isWeight, isSpool, isBackup, normalizeBrand, getBrands } = ShelfData;
 const grams = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const form = $("spool-form");
@@ -24,7 +24,7 @@ try {
     const data = JSON.parse(saved);
     if (!isBackup(data)) throw new Error("Invalid inventory");
     state = data;
-    if (data.spools.length && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
+    if ((data.spools.length || data.brands?.length) && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
   }
 } catch {
   loadProblem = true;
@@ -342,22 +342,80 @@ function showView(next) {
   render();
 }
 
-function renderBrandSuggestions() {
-  const brands = new Map();
-  for (const { brand } of state.spools) {
-    if (brand && !brands.has(brand.toLowerCase())) brands.set(brand.toLowerCase(), brand);
-  }
-  const options = [...brands.values()].sort((a, b) => a.localeCompare(b)).map((brand) => {
+function renderBrandOptions(selected = "") {
+  const brands = getBrands(state);
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose brand";
+  const options = brands.map((brand) => {
     const option = document.createElement("option");
     option.value = brand;
+    option.textContent = brand;
     return option;
   });
-  $("known-brands").replaceChildren(...options);
+  fields.brand.replaceChildren(placeholder, ...options);
+  fields.brand.value = brands.find((brand) => brand.toLowerCase() === normalizeBrand(selected).toLowerCase()) ?? "";
+}
+
+async function saveBrand(value) {
+  const brand = normalizeBrand(value);
+  if (!brand || brand.length > 60) {
+    notify("Enter a brand name up to 60 characters.");
+    return false;
+  }
+  const existing = getBrands(state).find((item) => item.toLowerCase() === brand.toLowerCase());
+  if (existing) return existing;
+  const brands = getBrands({ ...state, brands: [...(state.brands ?? []), brand] });
+  return await commit({ ...state, brands }) ? brand : false;
+}
+
+function brandInUse(brand) {
+  return state.spools.some((spool) => normalizeBrand(spool.brand).toLowerCase() === brand.toLowerCase());
+}
+
+function renderBrands() {
+  const rows = getBrands(state).map((brand) => {
+    const row = document.createElement("div");
+    row.className = "brand-row";
+    const name = document.createElement("span");
+    name.textContent = brand;
+    const remove = document.createElement("button");
+    const inUse = brandInUse(brand);
+    remove.type = "button";
+    remove.className = "quiet";
+    remove.textContent = inUse ? "In use" : "Remove";
+    remove.disabled = inUse;
+    remove.setAttribute("aria-label", (inUse ? "In use: " : "Remove brand ") + brand);
+    remove.addEventListener("click", async () => {
+      if (brandInUse(brand)) return;
+      const brands = (state.brands ?? []).filter((item) => normalizeBrand(item).toLowerCase() !== brand.toLowerCase());
+      if (await commit({ ...state, brands })) renderBrands();
+    });
+    row.append(name, remove);
+    return row;
+  });
+  $("brand-list").replaceChildren(...rows);
+  $("brands-empty").hidden = rows.length > 0;
+}
+
+function closeQuickBrand() {
+  $("quick-brand").hidden = true;
+  $("quick-brand-name").value = "";
+  $("quick-brand-name").setCustomValidity("");
+}
+
+async function saveQuickBrand() {
+  const brand = await saveBrand($("quick-brand-name").value);
+  if (!brand) return;
+  renderBrandOptions(brand);
+  closeQuickBrand();
+  fields.color.focus();
 }
 
 function openSpool(spool) {
   form.reset();
   $("form-status").textContent = "";
+  closeQuickBrand();
   for (const key of ["brand", "type", "color"]) fields[key].setCustomValidity("");
   editingId = spool?.id ?? null;
   $("dialog-title").textContent = spool ? "Edit " + spoolId(spool.id) : "Add " + spoolId(state.nextId);
@@ -368,10 +426,10 @@ function openSpool(spool) {
   $("previous-weight").textContent = spool?.percent === undefined && isWeight(spool?.remaining) ?
     "Previously recorded: " + weightText(spool.remaining) + " remaining." : "";
   if (spool) {
-    for (const key of ["brand", "type", "color"]) fields[key].value = spool[key];
+    for (const key of ["type", "color"]) fields[key].value = spool[key];
     if (spool.percent !== undefined) fields.percent.value = String(spool.percent);
   }
-  renderBrandSuggestions();
+  renderBrandOptions(spool?.brand ?? "");
   $("spool-dialog").showModal();
   (spool ? fields.color : fields.brand).focus();
 }
@@ -407,13 +465,14 @@ form.addEventListener("submit", async (event) => {
     state.spools.map((item) => item.id === spool.id ? spool : item);
   const count = adding && state.count ? { checked: [...state.count.checked, spool.id] } : state.count;
   const nextId = state.nextId + Number(adding);
-  if (!await commit({ ...state, spools, count, nextId })) return;
+  const brands = getBrands(state);
+  if (!await commit({ ...state, spools, brands, count, nextId })) return;
   const savedText = "Saved " + spoolId(spool.id) + ".";
   if (event.submitter === $("save-another")) {
     $("dialog-title").textContent = "Add " + spoolId(state.nextId);
     fields.color.value = "";
     for (const option of fields.percent) option.checked = false;
-    renderBrandSuggestions();
+    renderBrandOptions(spool.brand);
     $("form-status").textContent = savedText;
     fields.color.focus();
   } else {
@@ -426,7 +485,7 @@ $("remove-spool").addEventListener("click", async () => {
   if (!confirm("Remove " + spoolId(editingId) + " from your shelf?")) return;
   const spools = state.spools.filter((spool) => spool.id !== editingId);
   const count = state.count ? { checked: state.count.checked.filter((id) => id !== editingId) } : null;
-  if (await commit({ ...state, spools, count })) {
+  if (await commit({ ...state, spools, brands: getBrands(state), count })) {
     $("spool-dialog").close();
     notify("Spool removed.");
   }
@@ -437,6 +496,39 @@ $("count-tab").addEventListener("click", () => showView("count"));
 $("search").addEventListener("input", render);
 $("filter").addEventListener("change", render);
 $("add-spool").addEventListener("click", () => openSpool());
+$("brands-button").addEventListener("click", () => {
+  $("brand-form").reset();
+  $("brand-status").textContent = "";
+  renderBrands();
+  $("brands-dialog").showModal();
+  $("new-brand-name").focus();
+});
+$("brand-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (saving) return;
+  const brand = await saveBrand($("new-brand-name").value);
+  if (!brand) return;
+  renderBrands();
+  $("new-brand-name").value = "";
+  $("brand-status").textContent = brand + " saved.";
+  $("new-brand-name").focus();
+});
+$("new-brand").addEventListener("click", () => {
+  $("quick-brand").hidden = false;
+  $("form-status").textContent = "";
+  $("quick-brand-name").focus();
+});
+$("save-quick-brand").addEventListener("click", saveQuickBrand);
+$("cancel-quick-brand").addEventListener("click", () => {
+  closeQuickBrand();
+  fields.brand.focus();
+});
+$("quick-brand-name").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    saveQuickBrand();
+  }
+});
 $("start-count").addEventListener("click", async () => {
   if (await commit({ ...state, count: { checked: [] } })) $("finish-count").focus();
 });

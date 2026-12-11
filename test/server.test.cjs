@@ -144,6 +144,35 @@ test("older weight-based JSON remains unchanged through import and download", as
   assert.deepEqual((await read()).data, data);
 });
 
+test("brand catalogs persist and survive backup restore, including unused brands", async (t) => {
+  const { login, read, write, request, dir } = await server(t);
+  await login();
+  const data = { ...emptyShelf(), brands: ["eSUN", "Polymaker"] };
+  const initial = await read();
+  assert.equal((await write(data, initial.revision)).status, 200);
+  assert.deepEqual((await read()).data, data);
+  assert.deepEqual(createStore(path.join(dir, "data.json")).read().data.brands, data.brands);
+  const current = await read();
+  assert.equal((await write(inventory(), current.revision, "/api/import")).status, 200);
+  const backups = await (await request("/api/backups")).json();
+  const previous = backups.find((item) => item.kind === "import");
+  const recovered = await (await request("/api/backups/" + previous.name)).json();
+  assert.deepEqual(recovered, data);
+  const afterImport = await read();
+  assert.equal((await write(recovered, afterImport.revision, "/api/import")).status, 200);
+  assert.deepEqual((await read()).data, data);
+});
+
+test("invalid or duplicate brand catalogs are rejected without overwriting inventory", async (t) => {
+  const { login, read, write } = await server(t);
+  await login();
+  const initial = await read();
+  for (const brands of [null, "eSUN", [42], [" "], ["x".repeat(61)], ["eSUN", " ESUN "], ["Bambu Lab", "Bambu  Lab"]]) {
+    assert.equal((await write({ ...emptyShelf(), brands }, initial.revision)).status, 400);
+  }
+  assert.deepEqual((await read()).data, initial.data);
+});
+
 test("automatic backups run on startup and periodically", async (t) => {
   const { app } = await server(t, { backupIntervalMs: 20 });
   assert.equal(app.locals.store.backups().filter((item) => item.kind === "auto").length, 1);

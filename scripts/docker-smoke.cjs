@@ -72,7 +72,7 @@ async function main() {
     for (const asset of ["app.js", "data-model.js", "style.css"]) assert.equal((await request("/" + asset)).status, 200);
 
     const initial = await read();
-    const data = { version: 1, nextId: 2,
+    const data = { version: 1, nextId: 2, brands: ["Smoke test", "Unused brand"],
       spools: [{ id: 1, brand: "Smoke test", type: "PLA", color: "Cherry Red", percent: 100 }],
       count: { checked: [1] }, lastCount: null };
     assert.equal((await save(data, initial.revision)).status, 200);
