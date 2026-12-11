@@ -7,9 +7,11 @@ const path = require("node:path");
 const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
-function app(saved = null) {
+function app(saved = null, preferences = {}) {
   const nodes = new Map();
   const writes = [];
+  const stored = new Map(Object.entries(preferences));
+  if (saved !== null) stored.set("spool-shelf-v1", saved);
   const element = () => ({
     elements: {}, value: "", children: [], textContent: "", hidden: false,
     style: {}, classList: { toggle() {} }, listeners: {},
@@ -28,7 +30,10 @@ function app(saved = null) {
   const context = vm.createContext({
     Intl, setTimeout, clearTimeout,
     document: { getElementById: get, createElement: element, querySelectorAll: () => [], querySelector: () => null },
-    localStorage: { getItem: () => saved, setItem: (...args) => writes.push(args) }
+    localStorage: {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => { writes.push([key, value]); stored.set(key, value); }
+    }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "data-model.js"), "utf8"), context);
   vm.runInContext(source, context);
@@ -238,7 +243,88 @@ test("Save & add another waits for server confirmation and keeps brand and mater
   assert.equal(fields.percent.value, "");
   assert.equal(submitted.spools[0].percent, 75);
   assert.equal(evaluate("state.spools.length"), 1);
-  assert.equal(writes.length, 0);
+  assert.equal(writes.filter(([key]) => key === "spool-shelf-v1").length, 0);
+  assert.equal(evaluate("lastBrand"), "eSUN");
+});
+
+test("new entries default to the newest saved spool's brand and focus color", () => {
+  const instance = app();
+  const fields = spoolFields(instance);
+  instance.evaluate('state.spools = [{id:2,brand:"SUNLU",type:"PETG",color:"Red",percent:75},{id:1,brand:"eSUN",type:"PLA",color:"Blue",percent:50}]; state.nextId = 3; openSpool(); null');
+  assert.equal(fields.brand.value, "SUNLU");
+  assert.equal(fields.type.value, "PLA");
+  assert.equal(fields.color.value, "");
+  assert.equal(fields.percent.value, "");
+  assert.equal(fields.color.focused, true);
+});
+
+test("normal Save remembers the brand when reopening the form and after a refresh", async () => {
+  const instance = app();
+  const { get, evaluate, writes } = instance;
+  const fields = spoolFields(instance);
+  evaluate('state.brands = ["eSUN", "SUNLU"]; null');
+  fields.brand.value = "SUNLU";
+  fields.color.value = "Red";
+  fields.percent.value = "100";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-spool") });
+  evaluate('openSpool(); null');
+  assert.equal(fields.brand.value, "SUNLU");
+  assert.equal(fields.color.value, "");
+  assert.equal(fields.percent.value, "");
+  assert.ok(writes.some(([key, value]) => key === "spool-shelf-last-brand" && value === "SUNLU"));
+
+  const saved = evaluate("state");
+  saved.spools.unshift({ id: 2, brand: "eSUN", type: "PLA", color: "Blue", percent: 100 });
+  saved.nextId = 3;
+  const refreshed = app(JSON.stringify(saved), { "spool-shelf-last-brand": "SUNLU" });
+  const refreshedFields = spoolFields(refreshed);
+  refreshed.evaluate('openSpool(); null');
+  assert.equal(refreshedFields.brand.value, "SUNLU");
+});
+
+test("adding a brand separately makes it the next default", async () => {
+  const instance = app();
+  const fields = spoolFields(instance);
+  instance.evaluate('state.brands = ["eSUN"]; null');
+  instance.get("new-brand-name").value = "SUNLU";
+  await instance.get("brand-form").listeners.submit({ preventDefault() {} });
+  instance.evaluate('openSpool(); null');
+  assert.equal(fields.brand.value, "SUNLU");
+  assert.equal(instance.evaluate("state.spools.length"), 0);
+});
+
+test("editing a spool keeps its own brand and does not change the next-entry default", async () => {
+  const instance = app(null, { "spool-shelf-last-brand": "SUNLU" });
+  const fields = spoolFields(instance);
+  instance.evaluate('state.brands = ["SUNLU", "eSUN"]; state.spools = [{id:1,brand:"eSUN",type:"PETG",color:"Red",percent:75}]; state.nextId = 2; openSpool(state.spools[0]); null');
+  assert.equal(fields.brand.value, "eSUN");
+  fields.percent.value = "50";
+  await instance.get("spool-form").listeners.submit({ preventDefault() {}, submitter: instance.get("save-spool") });
+  instance.evaluate('openSpool(); null');
+  assert.equal(fields.brand.value, "SUNLU");
+});
+
+test("removed brands are not restored by a remembered preference", () => {
+  const instance = app(null, { "spool-shelf-last-brand": "SUNLU" });
+  const fields = spoolFields(instance);
+  instance.evaluate('state.brands = ["eSUN"]; openSpool(); null');
+  assert.equal(fields.brand.value, "eSUN");
+  instance.evaluate('state.brands = []; openSpool(); null');
+  assert.equal(fields.brand.value, "");
+});
+
+test("a failed spool save does not replace the remembered brand", async () => {
+  const instance = networkApp();
+  const { context, evaluate, get } = instance;
+  const fields = spoolFields(instance);
+  evaluate('storageMode = "server"; serverReady = true; serverRevision = "old"; lastBrand = "SUNLU"; state.brands = ["eSUN", "SUNLU"]; null');
+  context.fetch = async () => response({ error: "Inventory changed on another device. Refresh before saving." }, 409);
+  fields.brand.value = "eSUN";
+  fields.color.value = "Red";
+  fields.percent.value = "50";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-spool") });
+  assert.equal(evaluate("lastBrand"), "SUNLU");
+  assert.equal(fields.color.value, "Red");
 });
 
 test("brand dropdown combines saved brands and existing spool brands without case duplicates", () => {
@@ -259,7 +345,7 @@ test("brands can be added before entering spools and duplicate names do not writ
   assert.equal(get("new-brand-name").value, "");
   assert.equal(get("new-brand-name").focused, true);
   assert.equal(await vm.runInContext('saveBrand("bambu lab")', context), "Bambu Lab");
-  assert.equal(writes.length, 1);
+  assert.equal(writes.filter(([key]) => key === "spool-shelf-v1").length, 1);
 });
 
 test("adding a brand inside the spool form preserves the draft and selects the new brand", async () => {

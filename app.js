@@ -18,6 +18,7 @@ let serverReady = false;
 let serverRevision = null;
 let saving = false;
 let browserInventory = null;
+let lastBrand = "";
 try {
   const saved = localStorage.getItem(storageKey);
   if (saved) {
@@ -29,6 +30,7 @@ try {
 } catch {
   loadProblem = true;
 }
+try { lastBrand = localStorage.getItem("spool-shelf-last-brand") || ""; } catch {}
 
 function notify(message) {
   const dialog = document.querySelector("dialog[open]");
@@ -357,6 +359,21 @@ function renderBrandOptions(selected = "") {
   fields.brand.value = brands.find((brand) => brand.toLowerCase() === normalizeBrand(selected).toLowerCase()) ?? "";
 }
 
+function rememberBrand(brand) {
+  lastBrand = normalizeBrand(brand);
+  try { localStorage.setItem("spool-shelf-last-brand", lastBrand); } catch {}
+}
+
+function preferredBrand() {
+  const brands = getBrands(state);
+  const recent = state.spools.find((spool) => spool.brand.trim())?.brand ?? "";
+  for (const candidate of [lastBrand, recent, brands.length === 1 ? brands[0] : ""]) {
+    const match = brands.find((brand) => brand.toLowerCase() === normalizeBrand(candidate).toLowerCase());
+    if (match) return match;
+  }
+  return "";
+}
+
 async function saveBrand(value) {
   const brand = normalizeBrand(value);
   if (!brand || brand.length > 60) {
@@ -364,9 +381,14 @@ async function saveBrand(value) {
     return false;
   }
   const existing = getBrands(state).find((item) => item.toLowerCase() === brand.toLowerCase());
-  if (existing) return existing;
+  if (existing) {
+    rememberBrand(existing);
+    return existing;
+  }
   const brands = getBrands({ ...state, brands: [...(state.brands ?? []), brand] });
-  return await commit({ ...state, brands }) ? brand : false;
+  if (!await commit({ ...state, brands })) return false;
+  rememberBrand(brand);
+  return brand;
 }
 
 function brandInUse(brand) {
@@ -429,9 +451,9 @@ function openSpool(spool) {
     for (const key of ["type", "color"]) fields[key].value = spool[key];
     if (spool.percent !== undefined) fields.percent.value = String(spool.percent);
   }
-  renderBrandOptions(spool?.brand ?? "");
+  renderBrandOptions(spool ? spool.brand : preferredBrand());
   $("spool-dialog").showModal();
-  (spool ? fields.color : fields.brand).focus();
+  (spool || fields.brand.value ? fields.color : fields.brand).focus();
 }
 
 form.addEventListener("input", (event) => {
@@ -467,6 +489,7 @@ form.addEventListener("submit", async (event) => {
   const nextId = state.nextId + Number(adding);
   const brands = getBrands(state);
   if (!await commit({ ...state, spools, brands, count, nextId })) return;
+  if (adding) rememberBrand(spool.brand);
   const savedText = "Saved " + spoolId(spool.id) + ".";
   if (event.submitter === $("save-another")) {
     $("dialog-title").textContent = "Add " + spoolId(state.nextId);
