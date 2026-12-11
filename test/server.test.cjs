@@ -173,6 +173,61 @@ test("invalid or duplicate brand catalogs are rejected without overwriting inven
   assert.deepEqual((await read()).data, initial.data);
 });
 
+test("rack positions persist on disk and survive backup restore", async (t) => {
+  const { login, read, write, request, dir } = await server(t);
+  await login();
+  const data = inventory();
+  data.spools[0].rackSlot = "L1-1";
+  data.spools[0].location = "Original location note";
+  let current = await read();
+  assert.equal((await write(data, current.revision)).status, 200);
+  assert.deepEqual(createStore(path.join(dir, "data.json")).read().data, data);
+  current = await read();
+  const moved = structuredClone(data);
+  moved.spools[0].rackSlot = "R6-5";
+  assert.equal((await write(moved, current.revision, "/api/import")).status, 200);
+  const backups = await (await request("/api/backups")).json();
+  const previous = backups.find((item) => item.kind === "import");
+  const recovered = await (await request("/api/backups/" + previous.name)).json();
+  assert.deepEqual(recovered, data);
+  current = await read();
+  assert.equal((await write(recovered, current.revision, "/api/import")).status, 200);
+  assert.deepEqual((await read()).data, data);
+});
+
+test("duplicate and out-of-range rack positions are rejected without overwriting data", async (t) => {
+  const { login, read, write } = await server(t);
+  await login();
+  const initial = await read();
+  for (const rackSlot of ["L0-1", "L7-1", "R1-6", "C1-1", 1, {}]) {
+    const data = inventory();
+    data.spools[0].rackSlot = rackSlot;
+    assert.equal((await write(data, initial.revision)).status, 400);
+  }
+  const duplicate = inventory();
+  duplicate.spools[0].rackSlot = "L1-1";
+  duplicate.spools.push({ ...duplicate.spools[0], id: 2 });
+  duplicate.nextId = 3;
+  assert.equal((await write(duplicate, initial.revision)).status, 400);
+  assert.deepEqual((await read()).data, initial.data);
+});
+
+test("a full 60-position rack still allows extra unassigned inventory", async (t) => {
+  const { login, read, write } = await server(t);
+  const { rackSlots } = require("../data-model");
+  await login();
+  const data = { ...emptyShelf(), nextId: 61, spools: rackSlots.map((rackSlot, index) => ({
+    id: index + 1, brand: "SUNLU", type: "PLA", color: "Red", percent: 100, rackSlot
+  })) };
+  let current = await read();
+  assert.equal((await write(data, current.revision)).status, 200);
+  current = await read();
+  data.spools.push({ id: 61, brand: "SUNLU", type: "PLA", color: "Blue", percent: 100 });
+  data.nextId = 62;
+  assert.equal((await write(data, current.revision)).status, 200);
+  assert.equal((await read()).data.spools.length, 61);
+});
+
 test("automatic backups run on startup and periodically", async (t) => {
   const { app } = await server(t, { backupIntervalMs: 20 });
   assert.equal(app.locals.store.backups().filter((item) => item.kind === "auto").length, 1);

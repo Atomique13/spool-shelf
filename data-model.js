@@ -3,6 +3,13 @@
 const levels = [0, 25, 50, 75, 100];
 const modes = ["unknown", "full", "scale", "direct"];
 const emptyShelf = () => ({ version: 1, nextId: 1, spools: [], brands: [], count: null, lastCount: null });
+const rackSlots = Array.from({ length: 6 }, (_, row) => ["L", "R"].flatMap((side) =>
+  Array.from({ length: 5 }, (_, position) => side + (row + 1) + "-" + (position + 1)))).flat();
+
+function rackLabel(slot) {
+  if (!rackSlots.includes(slot)) return "Not on rack";
+  return "Row " + slot[1] + " · " + (slot[0] === "L" ? "Left" : "Right") + " · Position " + slot[3];
+}
 
 function normalizeBrand(brand) {
   return brand.trim().replace(/\s+/g, " ");
@@ -25,7 +32,8 @@ function isSpool(spool) {
   if (!spool || !Number.isSafeInteger(spool.id) || spool.id < 1 ||
       !["color", "brand", "type"].every((key) => typeof spool[key] === "string" && spool[key].length <= 60) ||
       !spool.color.trim() || !spool.type.trim() ||
-      (spool.location !== undefined && (typeof spool.location !== "string" || spool.location.length > 60))) return false;
+      (spool.location !== undefined && (typeof spool.location !== "string" || spool.location.length > 60)) ||
+      (spool.rackSlot != null && spool.rackSlot !== "" && !rackSlots.includes(spool.rackSlot))) return false;
   if (Object.hasOwn(spool, "percent")) return levels.includes(spool.percent);
   return modes.includes(spool.mode) &&
     (spool.tare === null || isWeight(spool.tare)) &&
@@ -43,6 +51,8 @@ function isBackup(data) {
       new Set(data.brands.map((brand) => normalizeBrand(brand).toLowerCase())).size !== data.brands.length)) return false;
   const ids = new Set(data.spools.map((spool) => spool.id));
   if (ids.size !== data.spools.length || data.spools.some((spool) => spool.id >= data.nextId)) return false;
+  const occupied = data.spools.map((spool) => spool.rackSlot).filter(Boolean);
+  if (new Set(occupied).size !== occupied.length) return false;
   const count = data.count;
   if (count !== null && (!count || !Array.isArray(count.checked) ||
       new Set(count.checked).size !== count.checked.length || !count.checked.every((id) => ids.has(id)))) return false;
@@ -56,7 +66,7 @@ function netWeight(gross, tare) {
   return Math.round((gross - tare) * 100) / 100;
 }
 
-const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight, normalizeBrand, getBrands };
+const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight, normalizeBrand, getBrands, rackSlots, rackLabel };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.ShelfData = api;
 })(globalThis);

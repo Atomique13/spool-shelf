@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const storageKey = "spool-shelf-v1";
-const { emptyShelf, isWeight, isSpool, isBackup, normalizeBrand, getBrands } = ShelfData;
+const { emptyShelf, isWeight, isSpool, isBackup, normalizeBrand, getBrands, rackSlots, rackLabel } = ShelfData;
 const grams = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const form = $("spool-form");
@@ -19,6 +19,7 @@ let serverRevision = null;
 let saving = false;
 let browserInventory = null;
 let lastBrand = "";
+let activeRackSlot = null;
 try {
   const saved = localStorage.getItem(storageKey);
   if (saved) {
@@ -242,7 +243,7 @@ function row(spool, counted) {
   const element = $("row-template").content.firstElementChild.cloneNode(true);
   element.querySelector("h3").textContent = spool.color;
   element.querySelector(".spool-meta").textContent =
-    [spoolId(spool.id), spool.type, spool.brand, spool.location].filter(Boolean).join(" · ");
+    [spoolId(spool.id), spool.type, spool.brand, spool.location, spool.rackSlot].filter(Boolean).join(" · ");
   const colorName = spool.color.toLowerCase().split(/[^a-z]+/).find((word) => Object.hasOwn(swatches, word));
   if (colorName) element.querySelector(".spool-icon").style.color = swatches[colorName];
 
@@ -289,16 +290,22 @@ function render() {
   $("total-empty").textContent = state.spools.filter((spool) => spool.percent === 0).length;
   $("shelf-tab").setAttribute("aria-pressed", String(view === "shelf"));
   $("count-tab").setAttribute("aria-pressed", String(view === "count"));
+  $("rack-tab").setAttribute("aria-pressed", String(view === "rack"));
   $("shelf-view").hidden = view !== "shelf";
   $("count-view").hidden = view !== "count";
+  $("rack-view").hidden = view !== "rack";
   if (view === "count") {
     renderCount();
+    return;
+  }
+  if (view === "rack") {
+    renderRack();
     return;
   }
   const query = $("search").value.trim().toLowerCase().split(/\s+/);
   const filter = $("filter").value;
   const shown = state.spools.filter((spool) => {
-    const searchable = [spoolId(spool.id), spool.color, spool.brand, spool.type, spool.location].join(" ").toLowerCase();
+    const searchable = [spoolId(spool.id), spool.color, spool.brand, spool.type, spool.location, spool.rackSlot].join(" ").toLowerCase();
     return query.every((term) => searchable.includes(term)) &&
       (filter === "all" || (filter === "unestimated" && spool.percent === undefined) || Number(filter) === spool.percent);
   });
@@ -342,6 +349,151 @@ function renderCount() {
 function showView(next) {
   view = next;
   render();
+}
+
+function rackOccupant(slot, exceptId = null) {
+  return state.spools.find((spool) => spool.rackSlot === slot && spool.id !== exceptId);
+}
+
+function rackSpoolIcon(spool) {
+  const icon = document.createElement("span");
+  icon.className = "spool-icon rack-reel" + (spool ? "" : " rack-reel-empty");
+  icon.setAttribute("aria-hidden", "true");
+  if (spool) {
+    const family = colorFamily(spool.color).toLowerCase();
+    if (Object.hasOwn(swatches, family)) icon.style.color = swatches[family];
+  }
+  return icon;
+}
+
+function renderRack() {
+  const assigned = state.spools.filter((spool) => rackSlots.includes(spool.rackSlot));
+  $("rack-occupancy").textContent = assigned.length + " / 60 occupied";
+  const bays = [];
+  for (let row = 1; row <= 6; row++) {
+    for (const side of ["L", "R"]) {
+      const bay = side + row;
+      const slots = rackSlots.filter((slot) => slot.startsWith(bay + "-"));
+      const occupied = slots.filter((slot) => rackOccupant(slot)).length;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "rack-compartment";
+      button.setAttribute("aria-label", "Row " + row + ", " + (side === "L" ? "left" : "right") + ", " + occupied + " of 5 occupied");
+      const title = document.createElement("span");
+      title.className = "rack-bay-title";
+      title.textContent = "Row " + row + " · " + (side === "L" ? "Left" : "Right");
+      const preview = document.createElement("span");
+      preview.className = "rack-preview";
+      for (const slot of slots) {
+        const spool = rackOccupant(slot);
+        const position = document.createElement("span");
+        position.className = "rack-preview-position";
+        const label = document.createElement("span");
+        label.className = "rack-preview-id";
+        label.textContent = spool ? spoolId(spool.id) : "—";
+        position.append(rackSpoolIcon(spool), label);
+        preview.append(position);
+      }
+      button.append(title, preview);
+      button.addEventListener("click", () => openRackBay(bay));
+      bays.push(button);
+    }
+  }
+  $("rack-grid").replaceChildren(...bays);
+  const unplaced = state.spools.filter((spool) => !spool.rackSlot);
+  $("rack-unplaced-title").textContent = "Not on rack (" + unplaced.length + ")";
+  fillList("rack-unplaced-list", unplaced, "Every spool has a rack position.");
+}
+
+function openRackBay(bay) {
+  $("rack-bay-title").textContent = "Row " + bay[1] + " · " + (bay[0] === "L" ? "Left" : "Right");
+  $("rack-bay-status").textContent = "";
+  const buttons = rackSlots.filter((slot) => slot.startsWith(bay + "-")).map((slot) => {
+    const spool = rackOccupant(slot);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "rack-position quiet";
+    const text = document.createElement("span");
+    const title = document.createElement("strong");
+    title.textContent = slot + " · " + (spool ? spoolId(spool.id) + " " + spool.color : "Empty");
+    const meta = document.createElement("span");
+    meta.className = "hint";
+    meta.textContent = spool ? [spool.brand, spool.type, remainingText(spool)].filter(Boolean).join(" · ") : "Place a spool";
+    text.append(title, meta);
+    button.append(rackSpoolIcon(spool), text);
+    button.addEventListener("click", () => {
+      $("rack-bay-dialog").close();
+      if (spool) openSpool(spool);
+      else openRackSlot(slot);
+    });
+    return button;
+  });
+  $("rack-bay-slots").replaceChildren(...buttons);
+  $("rack-bay-dialog").showModal();
+}
+
+function openRackSlot(slot) {
+  activeRackSlot = slot;
+  $("rack-slot-title").textContent = rackLabel(slot);
+  $("rack-slot-status").textContent = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose spool";
+  const unplaced = state.spools.filter((spool) => !spool.rackSlot);
+  const options = unplaced.map((spool) => {
+    const option = document.createElement("option");
+    option.value = String(spool.id);
+    option.textContent = [spoolId(spool.id), spool.brand, spool.type, spool.color, remainingText(spool)].filter(Boolean).join(" · ");
+    return option;
+  });
+  $("rack-spool-select").replaceChildren(placeholder, ...options);
+  $("rack-spool-select").value = unplaced.length === 1 ? String(unplaced[0].id) : "";
+  $("rack-place-spool").disabled = unplaced.length === 0;
+  $("rack-slot-dialog").showModal();
+}
+
+async function setRackPosition(id, slot) {
+  if (slot !== null && !rackSlots.includes(slot)) {
+    notify("Choose a rack position.");
+    return false;
+  }
+  if (!state.spools.some((spool) => spool.id === id)) return false;
+  if (slot && rackOccupant(slot, id)) {
+    notify("That rack position is occupied. Choose another.");
+    return false;
+  }
+  const spools = state.spools.map((spool) => spool.id === id ? { ...spool, rackSlot: slot } : spool);
+  return commit({ ...state, spools });
+}
+
+function renderRackPositionOptions(selected = "") {
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Not on rack";
+  const groups = [];
+  for (let row = 1; row <= 6; row++) {
+    for (const side of ["L", "R"]) {
+      const group = document.createElement("optgroup");
+      group.label = "Row " + row + " · " + (side === "L" ? "Left" : "Right");
+      for (let position = 1; position <= 5; position++) {
+        const slot = side + row + "-" + position;
+        const occupant = rackOccupant(slot, editingId);
+        const option = document.createElement("option");
+        option.value = slot;
+        option.textContent = slot + (occupant ? " · " + spoolId(occupant.id) : "");
+        option.disabled = Boolean(occupant);
+        group.append(option);
+      }
+      groups.push(group);
+    }
+  }
+  fields.rackSlot.replaceChildren(placeholder, ...groups);
+  fields.rackSlot.value = rackSlots.includes(selected) && !rackOccupant(selected, editingId) ? selected : "";
+}
+
+function nextRackSlot(slot) {
+  if (!rackSlots.includes(slot)) return "";
+  return rackSlots.find((next) => next.startsWith(slot.slice(0, 3)) && next[3] > slot[3] && !rackOccupant(next)) ?? "";
 }
 
 function renderBrandOptions(selected = "") {
@@ -434,7 +586,7 @@ async function saveQuickBrand() {
   fields.color.focus();
 }
 
-function openSpool(spool) {
+function openSpool(spool, rackSlot = "") {
   form.reset();
   $("form-status").textContent = "";
   closeQuickBrand();
@@ -452,6 +604,7 @@ function openSpool(spool) {
     if (spool.percent !== undefined) fields.percent.value = String(spool.percent);
   }
   renderBrandOptions(spool ? spool.brand : preferredBrand());
+  renderRackPositionOptions(spool?.rackSlot ?? rackSlot);
   $("spool-dialog").showModal();
   (spool || fields.brand.value ? fields.color : fields.brand).focus();
 }
@@ -474,9 +627,14 @@ form.addEventListener("submit", async (event) => {
   }
   const adding = editingId === null;
   const previous = adding ? undefined : state.spools.find((item) => item.id === editingId);
+  const rackSlot = fields.rackSlot.value || null;
+  if (rackSlot && rackOccupant(rackSlot, editingId)) {
+    notify("That rack position is occupied. Choose another.");
+    return;
+  }
   const spool = {
     ...previous, id: editingId ?? state.nextId, color: fields.color.value.trim(),
-    brand: fields.brand.value.trim(), type: fields.type.value.trim()
+    brand: fields.brand.value.trim(), type: fields.type.value.trim(), rackSlot
   };
   if (fields.percent.value !== "") spool.percent = Number(fields.percent.value);
   if (!isSpool(spool)) {
@@ -496,7 +654,9 @@ form.addEventListener("submit", async (event) => {
     fields.color.value = "";
     for (const option of fields.percent) option.checked = false;
     renderBrandOptions(spool.brand);
-    $("form-status").textContent = savedText;
+    const nextSlot = nextRackSlot(spool.rackSlot);
+    renderRackPositionOptions(nextSlot);
+    $("form-status").textContent = savedText + (spool.rackSlot && !nextSlot ? " Choose a position for the next spool." : "");
     fields.color.focus();
   } else {
     $("spool-dialog").close();
@@ -516,9 +676,22 @@ $("remove-spool").addEventListener("click", async () => {
 
 $("shelf-tab").addEventListener("click", () => showView("shelf"));
 $("count-tab").addEventListener("click", () => showView("count"));
+$("rack-tab").addEventListener("click", () => showView("rack"));
 $("search").addEventListener("input", render);
 $("filter").addEventListener("change", render);
 $("add-spool").addEventListener("click", () => openSpool());
+$("rack-assignment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const id = Number($("rack-spool-select").value);
+  if (await setRackPosition(id, activeRackSlot)) {
+    $("rack-slot-dialog").close();
+    notify("Placed " + spoolId(id) + " in " + activeRackSlot + ".");
+  }
+});
+$("rack-new-spool").addEventListener("click", () => {
+  $("rack-slot-dialog").close();
+  openSpool(undefined, activeRackSlot);
+});
 $("brands-button").addEventListener("click", () => {
   $("brand-form").reset();
   $("brand-status").textContent = "";

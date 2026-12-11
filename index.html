@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#1a1a1a">
 <meta name="description" content="Track and recount your filament spools from your phone.">
 <title>Spool Shelf</title>
-<link rel="stylesheet" href="style.css?v=6">
-<script src="data-model.js?v=6" defer></script>
-<script src="app.js?v=7" defer></script>
+<link rel="stylesheet" href="style.css?v=8">
+<script src="data-model.js?v=8" defer></script>
+<script src="app.js?v=8" defer></script>
 </head>
 <body>
 <header class="top">
@@ -35,7 +35,8 @@
 
   <div class="toolbar">
     <nav aria-label="Views" class="tabs">
-      <button id="shelf-tab" aria-pressed="true" type="button">Shelf</button>
+      <button id="shelf-tab" aria-pressed="true" type="button">Inventory</button>
+      <button id="rack-tab" aria-pressed="false" type="button">Rack</button>
       <button id="count-tab" aria-pressed="false" type="button">Stocktake</button>
     </nav>
     <button class="primary" id="add-spool" type="button"><span aria-hidden="true">＋</span> Add spool</button>
@@ -69,6 +70,16 @@
     </div>
     <div class="list-head"><h2>Spools</h2><span id="results"></span></div>
     <div class="spool-list" id="shelf-list"></div>
+  </section>
+
+  <section id="rack-view" aria-labelledby="rack-title" hidden>
+    <div class="list-head"><h2 id="rack-title">Your rack</h2><span id="rack-occupancy"></span></div>
+    <p class="hint rack-hint">Row 1 is at the top. Tap a compartment.</p>
+    <div id="rack-grid" class="rack-grid"></div>
+    <details class="rack-unplaced">
+      <summary id="rack-unplaced-title">Not on rack</summary>
+      <div id="rack-unplaced-list" class="spool-list"></div>
+    </details>
   </section>
 
   <section id="count-view" aria-labelledby="count-title" hidden>
@@ -116,6 +127,7 @@
       </div>
       <label>Material <input name="type" maxlength="60" list="materials" autocomplete="off" value="PLA" required></label>
       <label class="color-field">Color <input name="color" maxlength="60" placeholder="e.g. Matte black" required></label>
+      <label class="color-field">Rack position <select name="rackSlot" id="spool-rack-slot"><option value="">Not on rack</option></select></label>
     </div>
     <datalist id="materials">
       <option value="PLA"></option><option value="PLA+"></option><option value="Matte PLA"></option>
@@ -138,6 +150,25 @@
       <button class="primary" id="save-spool" type="submit">Save spool</button>
       <button class="quiet" id="save-another" type="submit">Save &amp; add another</button>
       <button class="danger" id="remove-spool" type="button" hidden>Remove spool</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="rack-bay-dialog" aria-labelledby="rack-bay-title">
+  <div class="dialog-head"><h2 id="rack-bay-title">Rack compartment</h2><button class="quiet close" type="button" data-close="rack-bay-dialog" aria-label="Close">×</button></div>
+  <p class="hint">Positions run left to right.</p>
+  <p id="rack-bay-status" class="hint" role="status"></p>
+  <div id="rack-bay-slots" class="rack-bay-slots"></div>
+</dialog>
+
+<dialog id="rack-slot-dialog" aria-labelledby="rack-slot-title">
+  <div class="dialog-head"><h2 id="rack-slot-title">Place spool</h2><button class="quiet close" type="button" data-close="rack-slot-dialog" aria-label="Close">×</button></div>
+  <form id="rack-assignment-form" class="rack-assignment-form">
+    <label>Existing spool <select id="rack-spool-select" required><option value="">Choose spool</option></select></label>
+    <p id="rack-slot-status" class="hint" role="status"></p>
+    <div class="form-actions">
+      <button id="rack-place-spool" class="primary" type="submit">Place spool</button>
+      <button id="rack-new-spool" class="quiet" type="button">Add new spool here</button>
     </div>
   </form>
 </dialog>

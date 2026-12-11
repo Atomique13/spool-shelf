@@ -10,6 +10,12 @@ New spool entries default to the last brand you added or used on this browser, i
 
 **Stocktake** tracks counted and unchecked spools while you walk around the workshop. Edit the percentage when needed, then mark the spool counted. New spools added during a stocktake are counted automatically.
 
+**Rack** mirrors 2 columns and 6 rows, with 5 spool positions per compartment (60 total). Row 1 is at the top; positions run left to right. `L1-1` means left column, row 1, position 1; `R6-5` is the bottom-right compartment's last position.
+
+Tap a compartment, then an empty position to place an existing spool or add a new one there. Tap an occupied position to edit that spool. You can move it using **Rack position**, or select **Not on rack** to unassign it. Occupied positions cannot be assigned twice. **Save & add another** advances to the next free position in the same compartment, or leaves the position unassigned when no later position is free.
+
+Existing spools start under **Not on rack** until you place them. Rack positions are shared across devices and included in JSON and server backups; older location notes are preserved. Removing a spool frees its position.
+
 **Statistics** groups the whole inventory by material and color family. Red, Cherry Red, and Lightred combine as Red. PLA, PLA+, and Silk PLA stay separate. Kilograms assume 1 kg per full spool and use the remaining percentage; older entries use their recorded grams. Unknown weights are excluded and flagged.
 
 **Backup** downloads JSON or restores an existing backup. Server mode also offers automatic and manual server backups. Restore replaces the inventory after confirmation. Version 1 percentage and older weight-based backups remain compatible.

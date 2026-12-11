@@ -61,6 +61,7 @@ function spoolFields(instance) {
   fields.brand = get("brand-select");
   fields.type = get("material-input");
   fields.color = get("color-input");
+  fields.rackSlot = get("spool-rack-slot");
   for (const key of ["brand", "type", "color"]) fields[key].required = true;
   fields.type.value = "PLA";
   fields.percent = [0, 25, 50, 75, 100].map((value) => ({ value: String(value), checked: false }));
@@ -73,6 +74,7 @@ function spoolFields(instance) {
     fields.type.value = "PLA";
     fields.color.value = "";
     fields.percent.value = "";
+    fields.rackSlot.value = "";
   };
   return fields;
 }
@@ -407,6 +409,129 @@ test("only unused brands can be removed from the manager", async () => {
   assert.deepEqual(evaluate("state.brands"), ["eSUN"]);
   rows = get("brand-list").children;
   assert.equal(rows.length, 1);
+});
+
+test("the rack has exactly 60 unique positions in 6 rows and 2 columns", () => {
+  const { evaluate } = app();
+  const slots = evaluate("rackSlots");
+  assert.equal(slots.length, 60);
+  assert.equal(new Set(slots).size, 60);
+  assert.deepEqual(slots.slice(0, 6), ["L1-1", "L1-2", "L1-3", "L1-4", "L1-5", "R1-1"]);
+  assert.equal(slots.at(-1), "R6-5");
+  assert.equal(evaluate('rackLabel("L1-1")'), "Row 1 · Left · Position 1");
+  assert.equal(evaluate('rackLabel("R6-5")'), "Row 6 · Right · Position 5");
+});
+
+test("rack overview renders 12 compartments with 5 positions each", () => {
+  const { evaluate, get, writes } = app();
+  evaluate('showView("rack"); null');
+  const bays = get("rack-grid").children;
+  assert.equal(bays.length, 12);
+  assert.ok(bays.every((bay) => bay.children[1].children.length === 5));
+  assert.equal(bays[0].children[0].textContent, "Row 1 · Left");
+  assert.equal(bays[1].children[0].textContent, "Row 1 · Right");
+  assert.equal(bays[11].children[0].textContent, "Row 6 · Right");
+  assert.equal(get("rack-occupancy").textContent, "0 / 60 occupied");
+  assert.equal(get("rack-view").hidden, false);
+  assert.equal(get("shelf-view").hidden, true);
+  assert.equal(writes.length, 0);
+});
+
+test("older inventories stay unassigned and their location notes are preserved", () => {
+  const data = { version: 1, nextId: 2, count: null, lastCount: null,
+    spools: [{ id: 1, brand: "eSUN", type: "PLA", color: "Red", percent: 100, location: "Old cabinet" }] };
+  const { evaluate, get, writes } = app(JSON.stringify(data));
+  evaluate('showView("rack"); null');
+  assert.equal(get("rack-unplaced-title").textContent, "Not on rack (1)");
+  assert.deepEqual(evaluate("state"), data);
+  assert.equal(writes.length, 0);
+});
+
+test("placing, moving, and unassigning a spool preserve weights, notes, and stocktake", async () => {
+  const { context, evaluate } = app();
+  const original = { id: 1, brand: "", type: "PLA", color: "Red", location: "Old cabinet", mode: "scale", gross: 1000, tare: 250, remaining: 750 };
+  evaluate(`state.spools = [${JSON.stringify(original)}]; state.nextId = 2; state.count = {checked:[1]}; null`);
+  assert.equal(await vm.runInContext('setRackPosition(1, "L1-1")', context), true);
+  assert.deepEqual(evaluate("state.spools[0]"), { ...original, rackSlot: "L1-1" });
+  assert.deepEqual(evaluate("state.count.checked"), [1]);
+  assert.equal(await vm.runInContext('setRackPosition(1, "R6-5")', context), true);
+  assert.equal(evaluate('rackOccupant("L1-1") ?? null'), null);
+  assert.equal(evaluate("state.spools[0].rackSlot"), "R6-5");
+  assert.equal(await vm.runInContext('setRackPosition(1, null)', context), true);
+  assert.equal(evaluate("state.spools[0].rackSlot"), null);
+});
+
+test("a rack position cannot hold two spools and invalid positions cannot be saved", async () => {
+  const { context, evaluate, writes } = app();
+  evaluate('state.spools = [{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:100,rackSlot:"L1-1"},{id:2,brand:"SUNLU",type:"PLA",color:"Blue",percent:50}]; state.nextId = 3; null');
+  const before = evaluate("state");
+  assert.equal(await vm.runInContext('setRackPosition(2, "L1-1")', context), false);
+  assert.equal(await vm.runInContext('setRackPosition(2, "L7-1")', context), false);
+  assert.deepEqual(evaluate("state"), before);
+  assert.equal(writes.length, 0);
+});
+
+test("rack taps open occupied spools or let you place an unassigned spool", async () => {
+  const instance = app();
+  const { evaluate, get } = instance;
+  const fields = spoolFields(instance);
+  evaluate('state.spools = [{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:100,rackSlot:"L1-3"},{id:2,brand:"SUNLU",type:"PETG",color:"Blue",percent:50}]; state.nextId = 3; openRackBay("L1"); null');
+  get("rack-bay-slots").children[2].listeners.click();
+  assert.equal(fields.rackSlot.value, "L1-3");
+  assert.equal(fields.color.value, "Red");
+  evaluate('openRackBay("L1"); null');
+  get("rack-bay-slots").children[0].listeners.click();
+  assert.equal(get("rack-spool-select").value, "2");
+  await get("rack-assignment-form").listeners.submit({ preventDefault() {} });
+  assert.equal(evaluate("state.spools[1].rackSlot"), "L1-1");
+  evaluate('openRackSlot("L1-2"); null');
+  get("rack-new-spool").listeners.click();
+  assert.equal(fields.rackSlot.value, "L1-2");
+  assert.equal(fields.color.value, "");
+  assert.equal(fields.percent.value, "");
+});
+
+test("the position picker preserves your current position and disables other occupied positions", () => {
+  const instance = app();
+  const fields = spoolFields(instance);
+  instance.evaluate('state.spools = [{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:100,rackSlot:"L1-1"},{id:2,brand:"eSUN",type:"PLA",color:"Blue",percent:100,rackSlot:"L1-2"}]; state.nextId = 3; openSpool(state.spools[0]); null');
+  const options = fields.rackSlot.children.slice(1).flatMap((group) => group.children);
+  assert.equal(fields.rackSlot.value, "L1-1");
+  assert.equal(options.find((option) => option.value === "L1-1").disabled, false);
+  assert.equal(options.find((option) => option.value === "L1-2").disabled, true);
+  assert.equal(options.find((option) => option.value === "R6-5").disabled, false);
+});
+
+test("batch entry advances to the next free spot in the same compartment", async () => {
+  const instance = app();
+  const { evaluate, get } = instance;
+  const fields = spoolFields(instance);
+  evaluate('state.brands = ["SUNLU"]; state.spools = [{id:1,brand:"SUNLU",type:"PLA",color:"Blue",percent:100,rackSlot:"L1-2"}]; state.nextId = 2; openSpool(undefined, "L1-1"); null');
+  fields.color.value = "Red";
+  fields.percent.value = "100";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-another") });
+  assert.equal(evaluate("state.spools[0].rackSlot"), "L1-1");
+  assert.equal(fields.rackSlot.value, "L1-3");
+  assert.equal(fields.brand.value, "SUNLU");
+  assert.equal(fields.color.value, "");
+  assert.equal(fields.percent.value, "");
+  assert.equal(evaluate('nextRackSlot("L1-5")'), "");
+  fields.rackSlot.value = "L1-5";
+  fields.color.value = "Green";
+  fields.percent.value = "100";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-another") });
+  assert.equal(fields.rackSlot.value, "");
+  assert.match(get("form-status").textContent, /Choose a position/);
+});
+
+test("deleting a spool frees its rack position", async () => {
+  const instance = networkApp();
+  const { evaluate, get } = instance;
+  spoolFields(instance);
+  evaluate('state.spools = [{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:100,rackSlot:"L1-1"}]; state.nextId = 2; showView("rack"); openSpool(state.spools[0]); null');
+  await get("remove-spool").listeners.click();
+  assert.equal(evaluate('rackOccupant("L1-1") ?? null'), null);
+  assert.equal(get("rack-occupancy").textContent, "0 / 60 occupied");
 });
 
 test("failed or conflicting server saves retain the form and last confirmed state", async () => {

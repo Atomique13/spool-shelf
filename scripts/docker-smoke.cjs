@@ -73,7 +73,7 @@ async function main() {
 
     const initial = await read();
     const data = { version: 1, nextId: 2, brands: ["Smoke test", "Unused brand"],
-      spools: [{ id: 1, brand: "Smoke test", type: "PLA", color: "Cherry Red", percent: 100 }],
+      spools: [{ id: 1, brand: "Smoke test", type: "PLA", color: "Cherry Red", percent: 100, rackSlot: "L1-1" }],
       count: { checked: [1] }, lastCount: null };
     assert.equal((await save(data, initial.revision)).status, 200);
     assert.equal((await save(data, initial.revision)).status, 409);
