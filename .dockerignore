@@ -1,5 +1,7 @@
-*
-!Dockerfile
-!index.html
-!app.js
-!style.css
+node_modules
+.npm-cache
+.git
+test
+data
+.env*
+spool-shelf-*.json

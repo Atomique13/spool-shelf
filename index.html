@@ -6,14 +6,18 @@
 <meta name="theme-color" content="#1a1a1a">
 <meta name="description" content="Track and recount your filament spools from your phone.">
 <title>Spool Shelf</title>
-<link rel="stylesheet" href="style.css?v=4">
-<script src="app.js?v=4" defer></script>
+<link rel="stylesheet" href="style.css?v=5">
+<script src="data-model.js?v=5" defer></script>
+<script src="app.js?v=5" defer></script>
 </head>
 <body>
 <header class="top">
   <div class="top-inner">
     <a class="brand" href="./" aria-label="Spool Shelf home"><span class="reel" aria-hidden="true"></span>Spool<span class="brand-accent">Shelf</span></a>
-    <button class="quiet" id="backup-button" type="button">Backup</button>
+    <div class="header-actions">
+      <button class="quiet" id="backup-button" type="button">Backup</button>
+      <button class="quiet" id="logout" type="button" hidden>Sign out</button>
+    </div>
   </div>
 </header>
 <main>
@@ -84,7 +88,11 @@
       <div class="spool-list" id="checked-list"></div>
     </div>
   </section>
-  <p class="footnote">Saved in this browser.</p>
+  <div class="footnote storage-line">
+    <span id="storage-status" role="status">Saved in this browser.</span>
+    <button id="refresh-shelf" class="quiet" type="button" hidden>Refresh</button>
+    <a id="sign-in" href="login.html" hidden>Sign in</a>
+  </div>
 </main>
 
 <dialog id="spool-dialog" aria-labelledby="dialog-title">
@@ -123,13 +131,23 @@
 
 <dialog id="backup-dialog" aria-labelledby="backup-title">
   <div class="dialog-head"><h2 id="backup-title">Back up your shelf</h2><button class="quiet close" type="button" data-close="backup-dialog" aria-label="Close">×</button></div>
-  <p>Restore replaces this browser’s inventory.</p>
+  <p id="backup-description">Restore replaces this browser’s inventory.</p>
   <p id="backup-status" role="status" class="hint"></p>
   <div class="form-actions">
     <button id="export" class="primary" type="button">Download backup</button>
     <button id="import-button" class="quiet" type="button">Restore backup</button>
+    <button id="import-browser" class="quiet" type="button" hidden>Import browser inventory</button>
     <input id="import" type="file" accept=".json,application/json" hidden>
   </div>
+  <details id="server-backups" class="server-backups" hidden>
+    <summary>Server backups</summary>
+    <select id="server-backup-select" aria-label="Server backup"></select>
+    <div class="form-actions">
+      <button id="download-server-backup" class="quiet" type="button" disabled>Download</button>
+      <button id="restore-server-backup" class="quiet" type="button" disabled>Restore</button>
+      <button id="backup-now" class="quiet" type="button">Back up now</button>
+    </div>
+  </details>
 </dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 

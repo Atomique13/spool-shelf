@@ -1,0 +1,16 @@
+{
+  "name": "spool-shelf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Filament inventory and stocktakes for the workshop",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "express": "^5.3.0",
+    "express-session": "^1.19.0"
+  }
+}

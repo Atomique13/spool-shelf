@@ -1,0 +1,46 @@
+"use strict";
+(function (root) {
+const levels = [0, 25, 50, 75, 100];
+const modes = ["unknown", "full", "scale", "direct"];
+const emptyShelf = () => ({ version: 1, nextId: 1, spools: [], count: null, lastCount: null });
+
+function isWeight(value, minimum = 0) {
+  return typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= 100000;
+}
+
+function isSpool(spool) {
+  if (!spool || !Number.isSafeInteger(spool.id) || spool.id < 1 ||
+      !["color", "brand", "type"].every((key) => typeof spool[key] === "string" && spool[key].length <= 60) ||
+      !spool.color.trim() || !spool.type.trim() ||
+      (spool.location !== undefined && (typeof spool.location !== "string" || spool.location.length > 60))) return false;
+  if (Object.hasOwn(spool, "percent")) return levels.includes(spool.percent);
+  return modes.includes(spool.mode) &&
+    (spool.tare === null || isWeight(spool.tare)) &&
+    (spool.mode === "unknown" ? spool.remaining === null : isWeight(spool.remaining)) &&
+    (spool.mode === "scale" ? isWeight(spool.gross) && spool.tare !== null &&
+      spool.gross >= spool.tare && spool.remaining === netWeight(spool.gross, spool.tare) : spool.gross === null) &&
+    (spool.mode !== "full" || spool.remaining >= 1);
+}
+
+function isBackup(data) {
+  if (!data || data.version !== 1 || !Array.isArray(data.spools) ||
+      !data.spools.every(isSpool) || !Number.isSafeInteger(data.nextId) || data.nextId < 1) return false;
+  const ids = new Set(data.spools.map((spool) => spool.id));
+  if (ids.size !== data.spools.length || data.spools.some((spool) => spool.id >= data.nextId)) return false;
+  const count = data.count;
+  if (count !== null && (!count || !Array.isArray(count.checked) ||
+      new Set(count.checked).size !== count.checked.length || !count.checked.every((id) => ids.has(id)))) return false;
+  const last = data.lastCount;
+  return last === null || (last && typeof last.finishedAt === "string" &&
+    Number.isFinite(Date.parse(last.finishedAt)) && Number.isSafeInteger(last.checked) && last.checked >= 0 &&
+    Array.isArray(last.pending) && last.pending.every((id) => Number.isSafeInteger(id) && id > 0 && id < data.nextId));
+}
+
+function netWeight(gross, tare) {
+  return Math.round((gross - tare) * 100) / 100;
+}
+
+const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else root.ShelfData = api;
+})(globalThis);

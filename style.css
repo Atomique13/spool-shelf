@@ -94,6 +94,15 @@ legend { padding: 0 .3rem; font-weight: 650; }
 .hint:empty { display: none; }
 .toast { position: fixed; z-index: 1; inset: auto 1rem calc(1rem + env(safe-area-inset-bottom)) auto; max-width: min(28rem, calc(100% - 2rem)); background: #303030; border: 1px solid #666; padding: .8rem 1rem; border-radius: .75rem;  }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.header-actions, .storage-line { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.storage-line a { color: var(--text); }
+.server-backups { margin-top: 1rem; }
+.server-backups summary { cursor: pointer; min-height: 44px; padding-block: .7rem; }
+.server-backups select { margin-bottom: .75rem; }
+button:disabled { opacity: .6; cursor: wait; }
+.login-page { display: grid; place-items: center; min-height: 100dvh; padding: 1rem; }
+.login-panel { width: min(100%, 22rem); margin: 0; padding: 1.5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
+.login-panel form { display: grid; gap: 1rem; }
 @media (max-width: 36rem) {
   main { padding-top: 1rem; }
   .top-inner { min-height: 3.9rem; }

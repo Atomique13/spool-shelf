@@ -3,3 +3,8 @@ services:
     build: .
     ports:
       - "8080:80"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - AUTH_USERNAME=${AUTH_USERNAME:-admin}
+      - AUTH_PASSWORD=${AUTH_PASSWORD:?Set AUTH_PASSWORD in .env}

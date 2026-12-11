@@ -1,0 +1,162 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { once } = require("node:events");
+const { createApp, createStore } = require("../server");
+const { emptyShelf } = require("../data-model");
+
+const inventory = (percent = 100) => ({
+  version: 1, nextId: 2,
+  spools: [{ id: 1, brand: "eSUN", type: "PLA", color: "Cherry Red", percent }],
+  count: { checked: [1] }, lastCount: null
+});
+
+function directory(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spool-shelf-test-"));
+  t.after(() => {
+    const resolved = path.resolve(dir);
+    assert.equal(path.dirname(resolved), path.resolve(os.tmpdir()));
+    assert.ok(path.basename(resolved).startsWith("spool-shelf-test-"));
+    fs.rmSync(resolved, { recursive: true, force: true });
+  });
+  return dir;
+}
+
+async function server(t, options = {}) {
+  const dir = directory(t);
+  const app = createApp({ username: "test", password: "test-password", dataFile: path.join(dir, "data.json"), backupIntervalMs: 0, ...options });
+  const http = app.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  t.after(async () => {
+    app.locals.close();
+    await new Promise((resolve) => http.close(resolve));
+  });
+  const base = `http://127.0.0.1:${http.address().port}`;
+  let cookie = "";
+  const request = (url, init = {}) => fetch(base + url, { redirect: "manual", ...init, headers: { Cookie: cookie, ...init.headers } });
+  const login = async () => {
+    const response = await request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "test", password: "test-password" }) });
+    assert.equal(response.status, 200);
+    const header = response.headers.get("set-cookie");
+    assert.match(header, /HttpOnly/i);
+    assert.match(header, /SameSite=Lax/i);
+    cookie = header.split(";")[0];
+  };
+  const read = async () => {
+    const response = await request("/api/data");
+    assert.equal(response.status, 200);
+    return { data: await response.json(), revision: response.headers.get("etag") };
+  };
+  const write = (data, revision, route = "/api/data") => request(route, {
+    method: "POST", headers: { "Content-Type": "application/json", "If-Match": revision }, body: JSON.stringify(data)
+  });
+  return { app, dir, request, login, read, write };
+}
+
+test("login protects inventory, app files, and backups; logout ends the session", async (t) => {
+  const { request, login } = await server(t);
+  assert.equal((await request("/")).status, 302);
+  assert.equal((await request("/api/data")).status, 401);
+  assert.equal((await request("/api/backups")).status, 401);
+  assert.equal((await request("/app.js")).status, 302);
+  assert.equal((await request("/login.html")).status, 200);
+  await login();
+  assert.equal((await request("/")).status, 200);
+  assert.equal((await request("/api/data")).status, 200);
+  assert.equal((await request("/api/logout", { method: "POST" })).status, 200);
+  assert.equal((await request("/api/data")).status, 401);
+});
+
+test("saved spools and stocktake survive a new storage instance", async (t) => {
+  const { login, read, write, dir } = await server(t);
+  await login();
+  const first = await read();
+  assert.deepEqual(first.data, emptyShelf());
+  const saved = await write(inventory(), first.revision);
+  assert.equal(saved.status, 200);
+  assert.notEqual(saved.headers.get("etag"), first.revision);
+  assert.deepEqual((await read()).data, inventory());
+  const reopened = createStore(path.join(dir, "data.json"));
+  assert.deepEqual(reopened.read().data, inventory());
+});
+
+test("stale device saves and invalid inventories do not overwrite shared data", async (t) => {
+  const { login, read, write } = await server(t);
+  await login();
+  const first = await read();
+  assert.equal((await write(inventory(), first.revision)).status, 200);
+  assert.equal((await write(inventory(25), first.revision)).status, 409);
+  const current = await read();
+  assert.equal((await write(inventory(33), current.revision)).status, 400);
+  assert.equal((await write({ ...inventory(), nextId: 1 }, current.revision)).status, 400);
+  assert.deepEqual((await read()).data, inventory());
+});
+
+test("import backs up the previous inventory and server backups can be restored", async (t) => {
+  const { login, read, write, request } = await server(t);
+  await login();
+  let current = await read();
+  await write(inventory(), current.revision);
+  current = await read();
+  assert.equal((await write(inventory(25), current.revision, "/api/import")).status, 200);
+  const backups = await (await request("/api/backups")).json();
+  const previous = backups.find((item) => item.kind === "import");
+  assert.ok(previous);
+  const recovered = await request("/api/backups/" + previous.name);
+  assert.match(recovered.headers.get("content-disposition"), /attachment/);
+  const data = await recovered.json();
+  assert.deepEqual(data, inventory());
+  current = await read();
+  assert.equal((await write(data, current.revision, "/api/import")).status, 200);
+  assert.deepEqual((await read()).data, inventory());
+  const manual = await request("/api/backups", { method: "POST" });
+  assert.equal(manual.status, 200);
+  assert.ok((await manual.json()).some((item) => item.kind === "manual"));
+});
+
+test("older weight-based JSON remains unchanged through import and download", async (t) => {
+  const { login, read, write } = await server(t);
+  await login();
+  const data = inventory();
+  data.spools = [{ id: 1, brand: "", type: "PLA", color: "Red", location: "Rack A", mode: "scale", gross: 1000, tare: 250, remaining: 750 }];
+  const initial = await read();
+  assert.equal((await write(data, initial.revision, "/api/import")).status, 200);
+  assert.deepEqual((await read()).data, data);
+});
+
+test("automatic backups run on startup and periodically", async (t) => {
+  const { app } = await server(t, { backupIntervalMs: 20 });
+  assert.equal(app.locals.store.backups().filter((item) => item.kind === "auto").length, 1);
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  assert.ok(app.locals.store.backups().filter((item) => item.kind === "auto").length > 1);
+});
+
+test("backup retention keeps 5 automatic and 10 import backups", (t) => {
+  const store = createStore(path.join(directory(t), "data.json"));
+  for (let i = 0; i < 13; i++) {
+    store.backup("auto");
+    store.backup("import");
+  }
+  assert.equal(store.backups().filter((item) => item.kind === "auto").length, 5);
+  assert.equal(store.backups().filter((item) => item.kind === "import").length, 10);
+});
+
+test("corrupt saved data is preserved rather than reset during startup", (t) => {
+  const file = path.join(directory(t), "data.json");
+  fs.writeFileSync(file, '{"version":999}');
+  assert.throws(() => createStore(file), /invalid/i);
+  assert.equal(fs.readFileSync(file, "utf8"), '{"version":999}');
+});
+
+test("failed atomic writes preserve the last confirmed inventory", (t) => {
+  const file = path.join(directory(t), "data.json");
+  const store = createStore(file);
+  const initial = store.read();
+  fs.mkdirSync(file + ".tmp");
+  assert.throws(() => store.save(inventory(), initial.revision));
+  assert.deepEqual(store.read(), initial);
+});

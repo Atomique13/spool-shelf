@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1a1a1a">
+  <title>Sign in · Spool Shelf</title>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="login.js" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-panel">
+    <h1>Spool Shelf</h1>
+    <form id="login-form">
+      <label>Username <input id="username" autocomplete="username" required autofocus></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <p id="login-status" class="hint" role="status"></p>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

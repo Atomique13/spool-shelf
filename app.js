@@ -2,60 +2,32 @@
 
 const $ = (id) => document.getElementById(id);
 const storageKey = "spool-shelf-v1";
-const levels = [0, 25, 50, 75, 100];
-const modes = ["unknown", "full", "scale", "direct"];
+const { emptyShelf, isWeight, isSpool, isBackup } = ShelfData;
 const grams = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const form = $("spool-form");
 const fields = form.elements;
-const emptyShelf = () => ({ version: 1, nextId: 1, spools: [], count: null, lastCount: null });
 
 let view = "shelf";
 let editingId = null;
 let toastTimer;
 let state = emptyShelf();
 let loadProblem = false;
+let storageMode = "local";
+let serverReady = false;
+let serverRevision = null;
+let saving = false;
+let browserInventory = null;
 try {
   const saved = localStorage.getItem(storageKey);
   if (saved) {
     const data = JSON.parse(saved);
     if (!isBackup(data)) throw new Error("Invalid inventory");
     state = data;
+    if (data.spools.length && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
   }
 } catch {
   loadProblem = true;
-}
-
-function isWeight(value, minimum = 0) {
-  return typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= 100000;
-}
-
-function isSpool(spool) {
-  if (!spool || !Number.isSafeInteger(spool.id) || spool.id < 1 ||
-      !["color", "brand", "type"].every((key) => typeof spool[key] === "string" && spool[key].length <= 60) ||
-      !spool.color.trim() || !spool.type.trim() ||
-      (spool.location !== undefined && (typeof spool.location !== "string" || spool.location.length > 60))) return false;
-  if (Object.hasOwn(spool, "percent")) return levels.includes(spool.percent);
-  return modes.includes(spool.mode) &&
-    (spool.tare === null || isWeight(spool.tare)) &&
-    (spool.mode === "unknown" ? spool.remaining === null : isWeight(spool.remaining)) &&
-    (spool.mode === "scale" ? isWeight(spool.gross) && spool.tare !== null &&
-      spool.gross >= spool.tare && spool.remaining === netWeight(spool.gross, spool.tare) : spool.gross === null) &&
-    (spool.mode !== "full" || spool.remaining >= 1);
-}
-
-function isBackup(data) {
-  if (!data || data.version !== 1 || !Array.isArray(data.spools) ||
-      !data.spools.every(isSpool) || !Number.isSafeInteger(data.nextId) || data.nextId < 1) return false;
-  const ids = new Set(data.spools.map((spool) => spool.id));
-  if (ids.size !== data.spools.length || data.spools.some((spool) => spool.id >= data.nextId)) return false;
-  const count = data.count;
-  if (count !== null && (!count || !Array.isArray(count.checked) ||
-      new Set(count.checked).size !== count.checked.length || !count.checked.every((id) => ids.has(id)))) return false;
-  const last = data.lastCount;
-  return last === null || (last && typeof last.finishedAt === "string" &&
-    Number.isFinite(Date.parse(last.finishedAt)) && Number.isSafeInteger(last.checked) && last.checked >= 0 &&
-    Array.isArray(last.pending) && last.pending.every((id) => Number.isSafeInteger(id) && id > 0 && id < data.nextId));
 }
 
 function notify(message) {
@@ -70,21 +42,107 @@ function notify(message) {
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4200);
 }
 
-function commit(next, restore = false) {
+function setBusy(busy) {
+  const controls = [...document.querySelectorAll("button, input, select")];
+  const previous = controls.map((control) => control.disabled);
+  if (busy) controls.forEach((control) => { control.disabled = true; });
+  return () => controls.forEach((control, index) => { control.disabled = previous[index]; });
+}
+
+function storageStatus(message) {
+  $("storage-status").textContent = message;
+}
+
+async function requestJSON(url, options = {}) {
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15000), ...options });
+  if (!response.ok) {
+    if (response.status === 401) $("sign-in").hidden = false;
+    const problem = await response.json().catch(() => ({}));
+    throw new Error(problem.error || "Could not reach server storage. Refresh before retrying.");
+  }
+  return { data: await response.json(), revision: response.headers.get("ETag") };
+}
+
+async function connectStorage() {
+  storageMode = "loading";
+  storageStatus("Connecting…");
+  const unlock = setBusy(true);
+  try {
+    const response = await fetch("/api/data", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (response.status === 404) {
+      storageMode = "local";
+      storageStatus("Saved in this browser.");
+      return;
+    }
+    storageMode = "server";
+    if (response.status === 401) {
+      location.replace("/login.html");
+      throw new Error("Sign in to load your inventory.");
+    }
+    if (!response.ok) throw new Error("Could not load server inventory. Refresh to retry.");
+    const data = await response.json();
+    const revision = response.headers.get("ETag");
+    if (!isBackup(data) || !revision) throw new Error("Could not read server inventory. No changes were made.");
+    state = data;
+    serverRevision = revision;
+    serverReady = true;
+    loadProblem = false;
+    $("logout").hidden = false;
+    $("refresh-shelf").hidden = false;
+    $("backup-description").textContent = "Restore replaces the shared inventory.";
+    $("server-backups").hidden = false;
+    $("import-browser").hidden = !browserInventory;
+    if (browserInventory) storageStatus("Saved on server. Browser inventory available in Backup.");
+    else storageStatus("Saved on server.");
+  } catch (error) {
+    storageMode = "server";
+    storageStatus(error.message || "Server unavailable. Refresh to retry.");
+    $("refresh-shelf").hidden = false;
+  } finally {
+    unlock();
+    render();
+  }
+}
+
+async function commit(next, restore = false) {
+  if (saving) return false;
+  if (storageMode === "loading" || (storageMode === "server" && !serverReady)) {
+    notify("Load the server inventory before saving. Refresh to retry.");
+    return false;
+  }
   if (loadProblem && !restore) {
     notify("The saved shelf could not be opened. Restore a backup before saving changes.");
     return false;
   }
+  saving = true;
+  const unlock = setBusy(true);
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
-  } catch {
-    notify("Couldn’t save. Check that this browser allows site storage.");
+    if (storageMode === "server") {
+      const result = await requestJSON(restore ? "/api/import" : "/api/data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "If-Match": serverRevision },
+        body: JSON.stringify(next)
+      });
+      if (!isBackup(result.data) || !result.revision) throw new Error("Could not confirm the save. Refresh before retrying.");
+      next = result.data;
+      serverRevision = result.revision;
+      storageStatus("Saved on server.");
+    } else {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    }
+    loadProblem = false;
+    state = next;
+    render();
+    return true;
+  } catch (error) {
+    const message = storageMode === "server" ? error.message || "Could not confirm the save. Refresh before retrying." : "Couldn’t save. Check that this browser allows site storage.";
+    notify(message);
+    storageStatus(message);
     return false;
+  } finally {
+    saving = false;
+    unlock();
   }
-  loadProblem = false;
-  state = next;
-  render();
-  return true;
 }
 
 function spoolId(id) {
@@ -199,10 +257,10 @@ function row(spool, counted) {
     check.hidden = false;
     check.textContent = counted ? "Undo count" : "Mark counted";
     check.setAttribute("aria-label", check.textContent + " for " + spoolId(spool.id) + " " + spool.color);
-    check.addEventListener("click", () => {
+    check.addEventListener("click", async () => {
       const current = state.count.checked;
       const checked = counted ? current.filter((id) => id !== spool.id) : [...current, spool.id];
-      if (commit({ ...state, count: { checked } })) {
+      if (await commit({ ...state, count: { checked } })) {
         const nextCheck = $(counted ? "checked-list" : "pending-list").querySelector(".check");
         (nextCheck ?? $("finish-count")).focus();
       }
@@ -284,10 +342,6 @@ function showView(next) {
   render();
 }
 
-function netWeight(gross, tare) {
-  return Math.round((gross - tare) * 100) / 100;
-}
-
 function renderBrandSuggestions() {
   const brands = new Map();
   for (const { brand } of state.spools) {
@@ -327,8 +381,9 @@ form.addEventListener("input", (event) => {
   $("form-status").textContent = "";
 });
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (saving) return;
   for (const key of ["brand", "type", "color"]) {
     const field = fields[key];
     if (field.required && !field.value.trim()) {
@@ -352,7 +407,7 @@ form.addEventListener("submit", (event) => {
     state.spools.map((item) => item.id === spool.id ? spool : item);
   const count = adding && state.count ? { checked: [...state.count.checked, spool.id] } : state.count;
   const nextId = state.nextId + Number(adding);
-  if (!commit({ ...state, spools, count, nextId })) return;
+  if (!await commit({ ...state, spools, count, nextId })) return;
   const savedText = "Saved " + spoolId(spool.id) + ".";
   if (event.submitter === $("save-another")) {
     $("dialog-title").textContent = "Add " + spoolId(state.nextId);
@@ -367,11 +422,11 @@ form.addEventListener("submit", (event) => {
   }
 });
 
-$("remove-spool").addEventListener("click", () => {
+$("remove-spool").addEventListener("click", async () => {
   if (!confirm("Remove " + spoolId(editingId) + " from your shelf?")) return;
   const spools = state.spools.filter((spool) => spool.id !== editingId);
   const count = state.count ? { checked: state.count.checked.filter((id) => id !== editingId) } : null;
-  if (commit({ ...state, spools, count })) {
+  if (await commit({ ...state, spools, count })) {
     $("spool-dialog").close();
     notify("Spool removed.");
   }
@@ -382,61 +437,139 @@ $("count-tab").addEventListener("click", () => showView("count"));
 $("search").addEventListener("input", render);
 $("filter").addEventListener("change", render);
 $("add-spool").addEventListener("click", () => openSpool());
-$("start-count").addEventListener("click", () => {
-  if (commit({ ...state, count: { checked: [] } })) $("finish-count").focus();
+$("start-count").addEventListener("click", async () => {
+  if (await commit({ ...state, count: { checked: [] } })) $("finish-count").focus();
 });
-$("cancel-count").addEventListener("click", () => {
+$("cancel-count").addEventListener("click", async () => {
   if (confirm("Cancel this stocktake and clear its checkmarks?") &&
-      commit({ ...state, count: null })) notify("Stocktake canceled.");
+      await commit({ ...state, count: null })) notify("Stocktake canceled.");
 });
-$("finish-count").addEventListener("click", () => {
+$("finish-count").addEventListener("click", async () => {
   const checked = new Set(state.count.checked);
   const pending = state.spools.filter((spool) => !checked.has(spool.id)).map((spool) => spool.id);
   if (pending.length && !confirm("Finish with " + pending.length + " unchecked? They will stay on your shelf.")) return;
   const lastCount = { finishedAt: new Date().toISOString(), checked: checked.size, pending };
-  if (commit({ ...state, count: null, lastCount })) notify("Stocktake saved.");
+  if (await commit({ ...state, count: null, lastCount })) notify("Stocktake saved.");
 });
 
-$("backup-button").addEventListener("click", () => {
+async function loadServerBackups() {
+  const { data } = await requestJSON("/api/backups");
+  const options = data.map((item) => {
+    const option = document.createElement("option");
+    option.value = item.name;
+    option.textContent = item.kind + " · " + new Date(item.createdAt).toLocaleString();
+    return option;
+  });
+  $("server-backup-select").replaceChildren(...options);
+  $("download-server-backup").disabled = options.length === 0;
+  $("restore-server-backup").disabled = options.length === 0;
+}
+
+$("backup-button").addEventListener("click", async () => {
   $("backup-status").textContent = "";
   $("backup-dialog").showModal();
+  if (storageMode === "server" && serverReady) {
+    try { await loadServerBackups(); } catch (error) { notify(error.message); }
+  }
 });
+
 document.querySelectorAll("[data-close]").forEach((button) => {
   button.addEventListener("click", () => $(button.dataset.close).close());
 });
-$("export").addEventListener("click", () => {
-  if (loadProblem) {
-    notify("The saved shelf could not be opened for backup.");
-    return;
-  }
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+
+function downloadInventory(data, filename = "spool-shelf-" + new Date().toISOString().slice(0, 10) + ".json") {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "spool-shelf-" + new Date().toISOString().slice(0, 10) + ".json";
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+$("export").addEventListener("click", async () => {
+  try {
+    if (storageMode === "server") {
+      const { data } = await requestJSON("/api/data");
+      if (!isBackup(data)) throw new Error("Could not read the inventory for backup.");
+      downloadInventory(data);
+    } else {
+      if (loadProblem) throw new Error("The saved shelf could not be opened for backup.");
+      downloadInventory(state);
+    }
+  } catch (error) { notify(error.message); }
 });
+
+async function restoreInventory(data) {
+  if (!isBackup(data)) throw new Error("Choose a valid Spool Shelf backup file.");
+  const destination = storageMode === "server" ? "the shared inventory" : "this browser’s inventory";
+  if (!confirm("Replace " + destination + " with " + data.spools.length + " spools?")) return false;
+  if (!await commit(data, true)) return false;
+  $("backup-dialog").close();
+  notify("Inventory restored.");
+  return true;
+}
+
 $("import-button").addEventListener("click", () => $("import").click());
 $("import").addEventListener("change", async (event) => {
   const [file] = event.target.files;
   event.target.value = "";
   if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    if (!isBackup(data)) throw new Error("Invalid backup");
-    if (confirm("Replace this browser’s shelf with " + data.spools.length + " spools from the backup?") &&
-        commit(data, true)) {
-      $("backup-dialog").close();
-      notify("Backup restored.");
-    }
-  } catch {
-    $("backup-dialog").close();
-    notify("Choose a valid Spool Shelf backup file.");
-  }
+  try { await restoreInventory(JSON.parse(await file.text())); }
+  catch { notify("Choose a valid Spool Shelf backup file."); }
 });
 
-render();
-if (loadProblem) notify("The saved shelf could not be opened. You can restore a backup from the Backup menu.");
+$("import-browser").addEventListener("click", async () => {
+  if (!browserInventory) return;
+  try {
+    if (await restoreInventory(browserInventory)) {
+      browserInventory = null;
+      $("import-browser").hidden = true;
+      // Preserve the original browser data as a recovery copy.
+      try { localStorage.setItem("spool-shelf-server-migrated", "true"); } catch {}
+    }
+  } catch (error) { notify(error.message); }
+});
+
+$("backup-now").addEventListener("click", async () => {
+  try {
+    await requestJSON("/api/backups", { method: "POST" });
+    await loadServerBackups();
+    notify("Server backup created.");
+  } catch (error) { notify(error.message); }
+});
+$("download-server-backup").addEventListener("click", async () => {
+  const name = $("server-backup-select").value;
+  if (!name) return;
+  try {
+    const { data } = await requestJSON("/api/backups/" + encodeURIComponent(name));
+    if (!isBackup(data)) throw new Error("Invalid server backup.");
+    downloadInventory(data, name);
+  } catch (error) { notify(error.message); }
+});
+$("restore-server-backup").addEventListener("click", async () => {
+  const name = $("server-backup-select").value;
+  if (!name) return;
+  try {
+    const { data } = await requestJSON("/api/backups/" + encodeURIComponent(name));
+    await restoreInventory(data);
+  } catch (error) { notify(error.message); }
+});
+$("refresh-shelf").addEventListener("click", () => {
+  if (document.querySelector("dialog[open]") && !confirm("Refresh inventory and discard unsaved form entries?")) return;
+  location.reload();
+});
+$("logout").addEventListener("click", async () => {
+  try {
+    await requestJSON("/api/logout", { method: "POST" });
+    location.replace("/login.html");
+  } catch (error) { notify(error.message); }
+});
+
+if (typeof fetch === "function" && location.protocol !== "file:") connectStorage();
+else {
+  render();
+  if (loadProblem) notify("The saved shelf could not be opened. You can restore a backup from the Backup menu.");
+}

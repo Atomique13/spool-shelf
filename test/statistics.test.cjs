@@ -12,12 +12,16 @@ function app(saved = null) {
   const writes = [];
   const element = () => ({
     elements: {}, value: "", children: [], textContent: "", hidden: false,
-    addEventListener() {}, setAttribute() {},
+    style: {}, classList: { toggle() {} }, listeners: {},
+    addEventListener(name, handler) { this.listeners[name] = handler; }, setAttribute() {},
+    focus() { this.focused = true; }, close() {}, showModal() {},
+    querySelector() { return element(); },
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; }
   });
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, element());
+    if (id === "row-template") nodes.get(id).content = { firstElementChild: { cloneNode: element } };
     return nodes.get(id);
   };
   const context = vm.createContext({
@@ -25,10 +29,25 @@ function app(saved = null) {
     document: { getElementById: get, createElement: element, querySelectorAll: () => [], querySelector: () => null },
     localStorage: { getItem: () => saved, setItem: (...args) => writes.push(args) }
   });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "data-model.js"), "utf8"), context);
   vm.runInContext(source, context);
   const evaluate = (expression) => JSON.parse(JSON.stringify(vm.runInContext(expression, context)));
-  return { get, writes, evaluate };
+  return { get, writes, evaluate, context };
 }
+
+function networkApp(saved = null) {
+  const instance = app(saved);
+  instance.context.AbortSignal = AbortSignal;
+  instance.context.location = { protocol: "http:", replace(url) { this.redirected = url; } };
+  instance.context.confirm = () => true;
+  return instance;
+}
+
+const response = (data, status = 200, revision = '"revision-1"') => ({
+  ok: status >= 200 && status < 300, status,
+  json: async () => data,
+  headers: { get: () => revision }
+});
 
 test("color shades combine, joined names work, ambiguous names stay separate", () => {
   const { evaluate } = app();
@@ -110,9 +129,105 @@ test("version 1 percentage and legacy weight backups remain valid", () => {
   assert.equal(evaluate('isBackup({version:1,nextId:2,spools:[{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:33}],count:null,lastCount:null})'), false);
 });
 
-test("invalid saved inventory is preserved and blocks overwriting", () => {
-  const { evaluate, writes } = app('{"version":999}');
+test("invalid saved inventory is preserved and blocks overwriting", async () => {
+  const { evaluate, writes, context } = app('{"version":999}');
   assert.equal(evaluate('loadProblem'), true);
-  assert.equal(evaluate('commit(emptyShelf())'), false);
+  assert.equal(await vm.runInContext('commit(emptyShelf())', context), false);
+  assert.equal(writes.length, 0);
+});
+
+test("server mode loads shared inventory while preserving browser data for migration", async () => {
+  const local = { version: 1, nextId: 2, spools: [{ id: 1, brand: "Old", type: "PLA", color: "Red", percent: 100 }], count: null, lastCount: null };
+  const { get, writes, context, evaluate } = networkApp(JSON.stringify(local));
+  context.fetch = async () => response({ version: 1, nextId: 1, spools: [], count: null, lastCount: null });
+  await vm.runInContext("connectStorage()", context);
+  assert.equal(evaluate("storageMode"), "server");
+  assert.equal(evaluate("state.spools.length"), 0);
+  assert.deepEqual(evaluate("browserInventory"), local);
+  assert.equal(get("import-browser").hidden, false);
+  assert.equal(writes.length, 0);
+});
+
+test("an unavailable backend blocks writes rather than silently saving locally", async () => {
+  const { context, writes, evaluate } = networkApp();
+  context.fetch = async () => response({}, 503);
+  await vm.runInContext("connectStorage()", context);
+  assert.equal(evaluate("serverReady"), false);
+  assert.equal(await vm.runInContext("commit(emptyShelf())", context), false);
+  assert.equal(writes.length, 0);
+});
+
+test("importing a browser inventory saves it to the server and keeps the original browser copy", async () => {
+  const local = { version: 1, nextId: 2, spools: [{ id: 1, brand: "Old", type: "PLA", color: "Red", percent: 100 }], count: null, lastCount: null };
+  const { get, writes, context, evaluate } = networkApp(JSON.stringify(local));
+  const requests = [];
+  context.fetch = async (url, options) => {
+    requests.push(url);
+    if (!options.method) return response({ version: 1, nextId: 1, spools: [], count: null, lastCount: null });
+    return response(JSON.parse(options.body), 200, '"imported"');
+  };
+  await vm.runInContext("connectStorage()", context);
+  await get("import-browser").listeners.click();
+  assert.deepEqual(evaluate("state"), local);
+  assert.deepEqual(requests, ["/api/data", "/api/import"]);
+  assert.deepEqual(writes, [["spool-shelf-server-migrated", "true"]]);
+  assert.equal(get("import-browser").hidden, true);
+});
+
+test("static hosting keeps browser-only mode, while expired login redirects", async () => {
+  const { context, evaluate } = networkApp();
+  context.fetch = async () => response({}, 404);
+  await vm.runInContext("connectStorage()", context);
+  assert.equal(evaluate("storageMode"), "local");
+  context.fetch = async () => response({}, 401);
+  await vm.runInContext("connectStorage()", context);
+  assert.equal(context.location.redirected, "/login.html");
+  assert.equal(evaluate("storageMode"), "server");
+});
+
+test("Save & add another waits for server confirmation and keeps brand and material", async () => {
+  const { get, context, writes, evaluate } = networkApp();
+  const fields = get("spool-form").elements;
+  fields.brand = { value: "eSUN", required: true };
+  fields.type = { value: "PETG", required: true };
+  fields.color = { value: "Cherry Red", required: true, focus() { this.focused = true; } };
+  fields.percent = [0, 25, 50, 75, 100].map((value) => ({ value: String(value), checked: value === 75 }));
+  Object.defineProperty(fields.percent, "value", { get() { return this.find((option) => option.checked)?.value ?? ""; } });
+  vm.runInContext('storageMode = "server"; serverReady = true; serverRevision = "old";', context);
+  let release;
+  let submitted;
+  context.fetch = async (_url, options) => {
+    submitted = JSON.parse(options.body);
+    await new Promise((resolve) => { release = resolve; });
+    return response(submitted);
+  };
+  const handler = get("spool-form").listeners.submit;
+  const pending = handler({ preventDefault() {}, submitter: get("save-another") });
+  assert.equal(fields.color.value, "Cherry Red");
+  assert.equal(evaluate("state.spools.length"), 0);
+  assert.equal(await vm.runInContext("commit(emptyShelf())", context), false);
+  release();
+  await pending;
+  assert.equal(fields.brand.value, "eSUN");
+  assert.equal(fields.type.value, "PETG");
+  assert.equal(fields.color.value, "");
+  assert.equal(fields.color.focused, true);
+  assert.equal(fields.percent.value, "");
+  assert.equal(submitted.spools[0].percent, 75);
+  assert.equal(evaluate("state.spools.length"), 1);
+  assert.equal(writes.length, 0);
+});
+
+test("failed or conflicting server saves retain the form and last confirmed state", async () => {
+  const { get, context, evaluate, writes } = networkApp();
+  vm.runInContext('storageMode = "server"; serverReady = true; serverRevision = "old";', context);
+  context.fetch = async () => response({ error: "Inventory changed on another device. Refresh before saving." }, 409);
+  assert.equal(await vm.runInContext("commit({...emptyShelf(), nextId: 5})", context), false);
+  assert.equal(evaluate("state.nextId"), 1);
+  assert.equal(evaluate("serverRevision"), "old");
+  assert.match(get("storage-status").textContent, /another device/);
+  context.fetch = async () => { throw new Error("Network unavailable"); };
+  assert.equal(await vm.runInContext("commit({...emptyShelf(), nextId: 5})", context), false);
+  assert.equal(evaluate("state.nextId"), 1);
   assert.equal(writes.length, 0);
 });

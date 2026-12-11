@@ -2,6 +2,8 @@
 .env.*
 !.env.example
 node_modules/
+.npm-cache/
+data/
 *.log
 spool-shelf-*.json
 backups/
