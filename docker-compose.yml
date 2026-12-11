@@ -6,5 +6,5 @@ services:
     volumes:
       - ./data:/app/data
     environment:
-      - AUTH_USERNAME=${AUTH_USERNAME:-admin}
-      - AUTH_PASSWORD=${AUTH_PASSWORD:?Set AUTH_PASSWORD in .env}
+      - AUTH_USERNAME=your_username
+      - AUTH_PASSWORD=your_secure_password

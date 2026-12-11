@@ -5,7 +5,7 @@
   "description": "Filament inventory and stocktakes for the workshop",
   "main": "server.js",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
+    "start": "node server.js",
     "test": "node --test"
   },
   "engines": { "node": ">=22" },

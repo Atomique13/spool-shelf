@@ -6,7 +6,7 @@ Track filament spools, estimate what remains, and check inventory from your phon
 
 ## Get started
 
-**With Docker:** copy `.env.example` to `.env`, set your username and password, then run:
+**With Docker:** set your username and password in [docker-compose.yml](docker-compose.yml), then run:
 
 ```sh
 docker compose up -d --wait
@@ -35,4 +35,4 @@ npm ci
 npm test
 ```
 
-Set credentials in `.env`, then use `npm start` for http://localhost:3000. See [Development](docs/development.md) for image builds and CI.
+See [Development](docs/development.md) for running the backend locally, image builds, and CI.

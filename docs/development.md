@@ -9,7 +9,15 @@ npm ci
 npm test
 ```
 
-Copy `.env.example` to `.env`, set a password, and run `npm start` for the backend at http://localhost:3000. No frontend build is needed. Tests cover storage, login, backup recovery, conflicting saves, browser migration, batch entry, statistics, and older backup compatibility.
+For the backend at http://localhost:3000, set credentials in your shell and run `npm start`. In PowerShell:
+
+```powershell
+$env:AUTH_USERNAME = 'admin'
+$env:AUTH_PASSWORD = 'admin'
+npm start
+```
+
+No frontend build is needed. Tests cover storage, login, backup recovery, conflicting saves, browser migration, batch entry, statistics, and older backup compatibility.
 
 ## Docker checks
 

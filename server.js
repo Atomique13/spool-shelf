@@ -76,7 +76,7 @@ function createStore(file) {
 function createApp(options = {}) {
   const username = options.username ?? process.env.AUTH_USERNAME ?? "admin";
   const password = options.password ?? process.env.AUTH_PASSWORD;
-  if (!username.trim() || typeof password !== "string" || !password.trim()) throw new Error("Set AUTH_USERNAME and AUTH_PASSWORD in .env before starting.");
+  if (!username.trim() || typeof password !== "string" || !password.trim()) throw new Error("Set AUTH_USERNAME and AUTH_PASSWORD in Compose or your shell before starting.");
   const store = createStore(options.dataFile ?? process.env.DATA_FILE ?? path.join(__dirname, "data", "data.json"));
   const app = express();
   app.disable("x-powered-by");
