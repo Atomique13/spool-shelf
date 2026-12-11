@@ -2,6 +2,7 @@
 
 const express = require("express");
 const session = require("express-session");
+const SessionStore = require("memorystore")(session);
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -82,7 +83,9 @@ function createApp(options = {}) {
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
   app.use(express.json({ limit: "5mb" }));
+  const sessions = new SessionStore({ checkPeriod: 60 * 60 * 1000, max: 1000 });
   app.use(session({
+    store: sessions,
     secret: options.sessionSecret ?? process.env.SESSION_SECRET ?? crypto.randomBytes(32).toString("hex"),
     resave: false,
     saveUninitialized: false,
@@ -165,7 +168,11 @@ function createApp(options = {}) {
   const timer = interval > 0 ? setInterval(autoBackup, interval) : null;
   timer?.unref();
   app.locals.store = store;
-  app.locals.close = () => { if (timer) clearInterval(timer); };
+  app.locals.sessionStore = sessions;
+  app.locals.close = () => {
+    if (timer) clearInterval(timer);
+    sessions.stopInterval();
+  };
   return app;
 }
 
@@ -173,7 +180,7 @@ if (require.main === module) {
   try {
     const app = createApp();
     const server = app.listen(process.env.PORT || 3000, "0.0.0.0", () => {
-      console.log(`Spool Shelf running on http://localhost:${server.address().port}`);
+      console.log(`Spool Shelf listening on port ${server.address().port}`);
     });
   } catch (error) {
     console.error(error.message);

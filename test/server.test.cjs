@@ -84,6 +84,22 @@ test("saved spools and stocktake survive a new storage instance", async (t) => {
   assert.deepEqual(reopened.read().data, inventory());
 });
 
+test("expired login sessions are removed and cannot access inventory", async (t) => {
+  const { app, login, request } = await server(t);
+  await login();
+  const sessions = app.locals.sessionStore;
+  const active = await new Promise((resolve, reject) => sessions.all((error, data) => error ? reject(error) : resolve(data)));
+  const [id] = Object.keys(active);
+  assert.ok(id);
+  active[id].cookie.maxAge = 1;
+  await new Promise((resolve, reject) => sessions.set(id, active[id], (error) => error ? reject(error) : resolve()));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  sessions.prune();
+  assert.equal((await request("/api/data")).status, 401);
+  const remaining = await new Promise((resolve, reject) => sessions.length((error, count) => error ? reject(error) : resolve(count)));
+  assert.equal(remaining, 0);
+});
+
 test("stale device saves and invalid inventories do not overwrite shared data", async (t) => {
   const { login, read, write } = await server(t);
   await login();
