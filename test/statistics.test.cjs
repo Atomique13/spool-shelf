@@ -39,6 +39,7 @@ function app(saved = null, preferences = {}, demoMode = false) {
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "data-model.js"), "utf8"), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "spool-visuals.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "filament-colors.js"), "utf8"), context);
   if (demoMode) {
     context.fetch = async (...args) => { requests.push(args); throw new Error("Demo must not call the backend"); };
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "demo", "demo.js"), "utf8"), context);

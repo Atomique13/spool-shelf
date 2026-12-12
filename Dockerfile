@@ -4,7 +4,7 @@ ENV NODE_ENV=production PORT=80
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-COPY server.js data-model.js spool-visuals.js app.js index.html style.css login.html login.js ./
+COPY server.js data-model.js spool-visuals.js filament-colors.js app.js index.html style.css login.html login.js ./
 COPY favicon.ico site.webmanifest ./
 COPY assets/ ./assets/
 

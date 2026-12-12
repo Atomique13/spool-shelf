@@ -170,33 +170,7 @@ function remainingText(spool) {
   return spool.remaining === null ? "Unknown" : weightText(spool.remaining);
 }
 
-const swatches = {
-  black: "#0b0b0b", white: "#f5f7fb", gray: "#aab5c2", grey: "#aab5c2",
-  red: "#ff8080", orange: "#ffb46d", yellow: "#f7de77", green: "#8edb9f",
-  blue: "#82baff", cyan: "#78dfe9", teal: "#73d8cb", purple: "#c5a5ff",
-  violet: "#c5a5ff", pink: "#f6a9d8", brown: "#c59d84", beige: "#e6ceaa",
-  gold: "#f3ca74", silver: "#c1cad8"
-};
-
-const colorAliases = { grey: "gray", violet: "purple", crimson: "red", scarlet: "red", burgundy: "red", maroon: "red" };
-
-function colorFamily(color) {
-  const words = color.toLowerCase().trim().split(/[^a-z]+/).filter(Boolean);
-  const families = new Set();
-  for (const word of words) {
-    // Recognize joined shade names such as lightred without matching arbitrary substrings.
-    const base = word.replace(/^(?:(?:light|dark|cherry|bright|deep|pale|neon|pastel|matte|silk))+(?=[a-z])/, "");
-    const family = colorAliases[base] ?? base;
-    if (Object.hasOwn(swatches, family)) families.add(family);
-  }
-  if (families.size > 1 || words.some((word) => ["multicolor", "multicolour", "rainbow"].includes(word))) return "Multicolor";
-  if (families.size === 1) {
-    const [family] = families;
-    return family[0].toUpperCase() + family.slice(1);
-  }
-  // Keep unrecognized names separate rather than guessing their color.
-  return color.trim().toLowerCase().replace(/\s+/g, " ");
-}
+const { colorFamily, spoolAppearance } = FilamentColors;
 
 function inventoryStatistics(spools) {
   const groups = new Map();
@@ -365,9 +339,9 @@ function rackOccupant(slot, exceptId = null) {
 
 function paintSpoolIcon(icon, spool) {
   // SVG markup contains only fixed shapes and one of the five validated levels.
-  icon.innerHTML = spoolSvg(spool.percent);
-  const family = colorFamily(spool.color).toLowerCase();
-  icon.style.color = Object.hasOwn(swatches, family) ? swatches[family] : "#b5b5b5";
+  const appearance = spoolAppearance(spool.color);
+  icon.innerHTML = spoolSvg(spool.percent, appearance.finish);
+  icon.style.color = appearance.color;
 }
 
 function rackSpoolIcon(spool) {

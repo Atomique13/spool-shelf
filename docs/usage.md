@@ -26,6 +26,8 @@ Existing spools start under **Not on rack** until you place them. Rack positions
 
 **Statistics** groups the whole inventory by material and color family. Red, Cherry Red, and Lightred combine as Red. PLA, PLA+, and Silk PLA stay separate. Kilograms assume 1 kg per full spool and use the remaining percentage; older entries use their recorded grams. Unknown weights are excluded and flagged.
 
+Spool icons use representative shades from the color name: Mint, Olive, and Bright Green look different while still totaling as Green. Wood, Oak, and Chocolate total as Brown; Indigo as Blue; Magenta as Pink; Blue grey as Gray. Marble, multicolor, transparent, and sparkle finishes have distinct drawings. These are approximate previews rather than manufacturer color codes; unrecognized names keep a neutral preview and their own statistics group.
+
 **Backup** downloads JSON or restores an existing backup. Server mode also offers automatic and manual server backups. Restore replaces the inventory after confirmation. Version 1 percentage and older weight-based backups remain compatible.
 
 ## Existing browser inventories

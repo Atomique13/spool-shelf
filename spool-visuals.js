@@ -1,6 +1,6 @@
 "use strict";
 (function (root) {
-  function spoolSvg(percent) {
+  function spoolSvg(percent, finish = "solid") {
     const known = [0, 25, 50, 75, 100].includes(percent);
     // Even the lowest estimate retains a few visible windings of filament.
     const radius = known ? 13 + percent * 0.12 : 0;
@@ -12,6 +12,23 @@
     ];
     if (known) {
       parts.push('<circle cx="32" cy="31" r="' + radius + '" fill="currentColor"/>');
+      if (finish === "multicolor") {
+        const colors = ["#dc5353", "#4b9b76", "#538bc4"];
+        for (let i = 0; i < colors.length; i++) {
+          const angle = i * Math.PI * 2 / colors.length - Math.PI / 2;
+          const end = angle + Math.PI * 2 / colors.length;
+          const point = (a) => (32 + radius * Math.cos(a)).toFixed(3) + " " + (31 + radius * Math.sin(a)).toFixed(3);
+          parts.push('<path d="M32 31L' + point(angle) + 'A' + radius + ' ' + radius + ' 0 0 1 ' + point(end) + 'Z" fill="' + colors[i] + '"/>');
+        }
+      }
+      if (finish === "transparent") {
+        parts.push('<circle cx="32" cy="31" r="' + radius + '" fill="#171717" fill-opacity=".65" stroke="currentColor" stroke-width="1.5"/>');
+      }
+      if (finish === "marble" || finish === "sparkle") {
+        for (const [x, y] of [[-5,-10],[8,-7],[-12,2],[4,11],[14,6],[-8,16],[2,-19],[-18,-9],[19,-11],[-20,10],[14,18]]) {
+          if (Math.hypot(x, y) + 1 < radius) parts.push('<circle cx="' + (32+x) + '" cy="' + (31+y) + '" r="' + (finish === "marble" ? .9 : .65) + '" fill="' + (finish === "marble" ? "#555550" : "#eee8d7") + '"/>');
+        }
+      }
       for (const groove of [11, 14, 17, 20, 23]) {
         if (groove < radius) parts.push('<circle cx="32" cy="31" r="' + groove + '" fill="none" stroke="#171717" stroke-opacity=".28" stroke-width=".8"/>');
       }

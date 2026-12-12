@@ -24,7 +24,7 @@ test("demo examples are valid, varied, repeatable, and have occupied and free ra
 test("Pages artifact contains only public files and loads the demo before the app", () => {
   const output = build();
   const files = fs.readdirSync(output).sort();
-  assert.deepEqual(files, [".nojekyll", "app.js", "assets", "data-model.js", "demo.js", "favicon.ico", "index.html", "site.webmanifest", "spool-visuals.js", "style.css"].sort());
+  assert.deepEqual(files, [".nojekyll", "app.js", "assets", "data-model.js", "demo.js", "favicon.ico", "index.html", "site.webmanifest", "spool-visuals.js", "filament-colors.js", "style.css"].sort());
   const html = fs.readFileSync(path.join(output, "index.html"), "utf8");
   assert.ok(html.indexOf('src="data-model.js') < html.indexOf('src="demo.js'));
   assert.ok(html.indexOf('src="demo.js') < html.indexOf('src="app.js'));

@@ -156,7 +156,7 @@ function createApp(options = {}) {
   });
   app.use("/api", requireAuth, (_req, res) => res.sendStatus(404));
   app.get(["/", "/index.html"], requireAuth, file("index.html"));
-  for (const asset of ["app.js", "data-model.js", "spool-visuals.js"]) app.get("/" + asset, requireAuth, file(asset));
+  for (const asset of ["app.js", "data-model.js", "spool-visuals.js", "filament-colors.js"]) app.get("/" + asset, requireAuth, file(asset));
   app.use((error, _req, res, _next) => {
     const status = error.status === 400 || error.status === 413 ? error.status : 500;
     if (status === 500) console.error("Storage request failed:", error.message);

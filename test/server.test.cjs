@@ -63,9 +63,11 @@ test("login protects inventory, app files, and backups; logout ends the session"
   assert.equal((await request("/api/data")).status, 401);
   assert.equal((await request("/api/backups")).status, 401);
   assert.equal((await request("/app.js")).status, 302);
+  assert.equal((await request("/filament-colors.js")).status, 302);
   assert.equal((await request("/login.html")).status, 200);
   await login();
   assert.equal((await request("/")).status, 200);
+  assert.equal((await request("/filament-colors.js")).status, 200);
   assert.equal((await request("/api/data")).status, 200);
   assert.equal((await request("/api/logout", { method: "POST" })).status, 200);
   assert.equal((await request("/api/data")).status, 401);
