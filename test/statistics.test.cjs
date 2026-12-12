@@ -56,6 +56,68 @@ function networkApp(saved = null) {
   return instance;
 }
 
+test("spool type selection survives batch entry, editing, reload and can be cleared", async () => {
+  const instance = app();
+  const { get, evaluate } = instance;
+  const fields = spoolFields(instance);
+  evaluate('openSpool(); null');
+  fields.brand.value = "SUNLU";
+  fields.color.value = "Red";
+  fields.percent.value = "75";
+  get("spool-type-select").value = "SUNLU Gen 3";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-another") });
+  assert.equal(evaluate("state.spools[0].spoolType"), "SUNLU Gen 3");
+  assert.equal(get("spool-type-select").value, "SUNLU Gen 3");
+  assert.equal(fields.color.value, "");
+  assert.equal(fields.percent.value, "");
+  const refreshed = app(JSON.stringify(evaluate("state")));
+  spoolFields(refreshed);
+  refreshed.evaluate('openSpool(state.spools[0]); null');
+  assert.equal(refreshed.get("spool-type-select").value, "SUNLU Gen 3");
+  refreshed.get("spool-type-select").value = "";
+  await refreshed.get("spool-form").listeners.submit({ preventDefault() {}, submitter: refreshed.get("save-spool") });
+  assert.equal(refreshed.evaluate('Object.hasOwn(state.spools[0], "spoolType")'), false);
+});
+
+test("type manager adds weights and renames a type while retaining an open spool draft", async () => {
+  const instance = app();
+  const { get, evaluate } = instance;
+  const fields = spoolFields(instance);
+  evaluate('openSpool(); null');
+  fields.color.value = "My unsaved color";
+  get("manage-spool-types").listeners.click();
+  get("spool-type-name").value = "Custom cardboard";
+  get("spool-type-weight").value = "123.5";
+  await get("spool-type-form").listeners.submit({ preventDefault() {} });
+  assert.equal(get("spool-type-select").value, "Custom cardboard");
+  assert.match(get("spool-empty-weight").textContent, /123.5 g/);
+  assert.equal(fields.color.value, "My unsaved color");
+  const row = get("spool-type-list").children.find((row) => row.children[0].textContent.startsWith("Custom cardboard"));
+  row.children[1].children[0].listeners.click();
+  get("spool-type-name").value = "Custom plastic";
+  get("spool-type-weight").value = "";
+  await get("spool-type-form").listeners.submit({ preventDefault() {} });
+  assert.equal(get("spool-type-select").value, "Custom plastic");
+  assert.equal(fields.color.value, "My unsaved color");
+  assert.equal(evaluate('state.spoolTypes.find(type => type.name === "Custom plastic").emptyWeight'), null);
+  assert.equal(evaluate('state.spoolTypes.some(type => type.name === "Custom cardboard")'), false);
+});
+
+test("a failed type edit preserves confirmed catalog, assigned spools and form values", async () => {
+  const instance = networkApp();
+  const { get, evaluate, context } = instance;
+  evaluate('storageMode = "server"; serverReady = true; serverRevision = "revision-1"; null');
+  const before = evaluate("state");
+  get("spool-type-name").value = "Custom";
+  get("spool-type-weight").value = "200";
+  context.fetch = async () => response({ error: "Inventory changed" }, 409);
+  await get("spool-type-form").listeners.submit({ preventDefault() {} });
+  assert.deepEqual(evaluate("state"), before);
+  assert.equal(get("spool-type-name").value, "Custom");
+  assert.equal(get("spool-type-weight").value, "200");
+  assert.match(get("spool-type-status").textContent, /Could not save/);
+});
+
 const response = (data, status = 200, revision = '"revision-1"') => ({
   ok: status >= 200 && status < 300, status,
   json: async () => data,

@@ -77,7 +77,8 @@ async function main() {
 
     const initial = await read();
     const data = { version: 1, nextId: 2, brands: ["Smoke test", "Unused brand"],
-      spools: [{ id: 1, brand: "Smoke test", type: "PLA", color: "Cherry Red", percent: 100, rackSlot: "L1-1" }],
+      spoolTypes: [{ name: "Test reel", emptyWeight: 145.5 }],
+      spools: [{ id: 1, brand: "Smoke test", type: "PLA", color: "Cherry Red", percent: 100, rackSlot: "L1-1", spoolType: "Test reel" }],
       count: { checked: [1] }, lastCount: null };
     assert.equal((await save(data, initial.revision)).status, 200);
     assert.equal((await save(data, initial.revision)).status, 409);
@@ -91,7 +92,10 @@ async function main() {
     assert.ok(previous);
     const backupResponse = await request("/api/backups/" + encodeURIComponent(previous.name));
     assert.equal(backupResponse.status, 200);
-    assert.equal((await backupResponse.json()).spools[0].percent, 100);
+    const backup = await backupResponse.json();
+    assert.equal(backup.spools[0].percent, 100);
+    assert.deepEqual(backup.spoolTypes, data.spoolTypes);
+    assert.equal(backup.spools[0].spoolType, "Test reel");
 
     docker("exec", name, "node", "-e", "const fs=require('node:fs'); for(const name of ['.env','.git','test','scripts','README.md']) { if(fs.existsSync('/app/'+name)) throw new Error('Unexpected image file: '+name); }");
     console.log("Passed: health, login, saving, conflict detection, backups, and runtime image contents.");

@@ -10,17 +10,17 @@
 <link rel="icon" href="assets/icon.svg?v=1" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=1" sizes="180x180">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="style.css?v=13">
-<script src="data-model.js?v=13" defer></script>
-<script src="spool-visuals.js?v=13" defer></script>
-<script src="app.js?v=13" defer></script>
+<link rel="stylesheet" href="style.css?v=14">
+<script src="data-model.js?v=14" defer></script>
+<script src="spool-visuals.js?v=14" defer></script>
+<script src="app.js?v=14" defer></script>
 </head>
 <body>
 <header class="top">
   <div class="top-inner">
     <a class="brand" href="./" aria-label="Spool Shelf home"><img class="brand-icon" src="assets/icon.svg" width="32" height="32" alt="">Spool<span class="brand-accent">Shelf</span></a>
     <div class="header-actions">
-      <button class="quiet" id="brands-button" type="button">Brands</button>
+      <button class="quiet" id="brands-button" type="button">Lists</button>
       <button class="quiet" id="backup-button" type="button">Backup</button>
       <button class="quiet" id="logout" type="button" hidden>Sign out</button>
     </div>
@@ -37,7 +37,7 @@
       <div class="metrics">
         <div><strong id="total-spools">0</strong><span>Spools</span></div>
         <div><strong id="total-low">0</strong><span>Low · 25%</span></div>
-        <div><strong id="total-empty">0</strong><span>Empty · 0%</span></div>
+        <div><strong id="total-empty">0</strong><span>Nearly empty · 0%</span></div>
       </div>
     </div>
   </section>
@@ -69,7 +69,7 @@
       <input type="search" id="search" aria-label="Search spools" placeholder="Search spools">
       <select id="filter" aria-label="Filter by filament remaining">
         <option value="all">Any remaining level</option>
-        <option value="0">0% · Empty</option>
+        <option value="0">0% · Nearly empty</option>
         <option value="25">25%</option>
         <option value="50">50%</option>
         <option value="75">75%</option>
@@ -137,6 +137,14 @@
       <label>Material <input name="type" maxlength="60" list="materials" autocomplete="off" value="PLA" required></label>
       <label class="color-field">Color <input name="color" maxlength="60" placeholder="e.g. Matte black" required></label>
       <label class="color-field">Rack position <select name="rackSlot" id="spool-rack-slot"><option value="">Not on rack</option></select></label>
+      <div class="color-field">
+        <label for="spool-type-select">Spool type <span class="hint">(optional)</span></label>
+        <div class="brand-picker">
+          <select id="spool-type-select" name="spoolType"><option value="">Unspecified</option></select>
+          <button class="quiet" id="manage-spool-types" type="button">Manage</button>
+        </div>
+        <p id="spool-empty-weight" class="hint"></p>
+      </div>
     </div>
     <datalist id="materials">
       <option value="PLA"></option><option value="PLA+"></option><option value="Matte PLA"></option>
@@ -183,7 +191,8 @@
 </dialog>
 
 <dialog id="brands-dialog" aria-labelledby="brands-title">
-  <div class="dialog-head"><h2 id="brands-title">Manage brands</h2><button class="quiet close" type="button" data-close="brands-dialog" aria-label="Close">×</button></div>
+  <div class="dialog-head"><h2 id="brands-title">Brands &amp; spool types</h2><button class="quiet close" type="button" data-close="brands-dialog" aria-label="Close">×</button></div>
+  <h3>Brands</h3>
   <form id="brand-form" class="brand-form">
     <label>New brand <input id="new-brand-name" maxlength="60" autocomplete="off" placeholder="e.g. eSUN" required></label>
     <button class="primary" type="submit">Add brand</button>
@@ -191,6 +200,18 @@
   <p id="brand-status" class="hint" role="status"></p>
   <p id="brands-empty" class="hint">No brands yet.</p>
   <div id="brand-list" class="brand-list"></div>
+  <h3 id="spool-types-title">Spool types</h3>
+  <p class="hint">Empty weight is the reusable spool or cardboard reel, in grams.</p>
+  <form id="spool-type-form" class="spool-type-form">
+    <label>Name <input id="spool-type-name" maxlength="60" autocomplete="off" placeholder="e.g. SUNLU Gen 3" required></label>
+    <label>Empty weight (g) <input id="spool-type-weight" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional"></label>
+    <div class="form-actions">
+      <button class="primary" id="save-spool-type" type="submit">Add type</button>
+      <button class="quiet" id="cancel-spool-type-edit" type="button" hidden>Cancel edit</button>
+    </div>
+  </form>
+  <p id="spool-type-status" class="hint" role="status"></p>
+  <div id="spool-type-list" class="brand-list"></div>
 </dialog>
 
 <dialog id="backup-dialog" aria-labelledby="backup-title">

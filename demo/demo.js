@@ -22,6 +22,10 @@
     for (const color of ["Matte Black", "Transparent", "Light Blue", "Cherry Red"]) {
       spools.push({ id: spools.length + 1, brand: choose(brands.slice(0, 5)), type: choose(["PLA", "PETG", "TPU"]), color, percent: choose([25, 50, 75, 100]), rackSlot: null });
     }
+    for (const spool of spools) {
+      if (spool.brand === "SUNLU") spool.spoolType = "SUNLU Gen " + (spool.id % 3 + 1);
+      if (spool.brand === "Bambu Lab") spool.spoolType = "Bambu spool";
+    }
     return { ...model.emptyShelf(), brands, nextId: spools.length + 1, spools: spools.reverse() };
   }
 

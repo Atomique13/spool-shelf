@@ -64,7 +64,7 @@ function build() {
   fs.copyFileSync(path.join(root, "demo/demo.js"), path.join(output, "demo.js"));
   const original = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const html = original.replace(/<script src="app\.js(?:\?[^"]*)?" defer><\/script>/,
-    (tag) => '<script src="demo.js?v=1" defer></script>\n' + tag).replace("<title>Spool Shelf</title>", "<title>Spool Shelf Demo</title>");
+    (tag) => '<script src="demo.js?v=2" defer></script>\n' + tag).replace("<title>Spool Shelf</title>", "<title>Spool Shelf Demo</title>");
   if (html === original) throw new Error("Could not find the app script for the demo entry page.");
   fs.writeFileSync(path.join(output, "index.html"), html);
   fs.writeFileSync(path.join(output, ".nojekyll"), "");

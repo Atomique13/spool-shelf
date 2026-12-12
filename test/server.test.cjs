@@ -201,6 +201,28 @@ test("invalid or duplicate brand catalogs are rejected without overwriting inven
   assert.deepEqual((await read()).data, initial.data);
 });
 
+test("spool types and empty weights persist, back up and restore alongside older inventories", async (t) => {
+  const { login, read, write, request, dir } = await server(t);
+  await login();
+  const data = inventory(75);
+  data.spoolTypes = [{ name: "SUNLU Gen 3", emptyWeight: 145.5 }];
+  data.spools[0].spoolType = "SUNLU Gen 3";
+  let current = await read();
+  assert.equal((await write(data, current.revision)).status, 200);
+  assert.deepEqual(createStore(path.join(dir, "data.json")).read().data, data);
+  current = await read();
+  assert.equal((await write({ ...data, spoolTypes: [] }, current.revision)).status, 400);
+  assert.deepEqual((await read()).data, data);
+  assert.equal((await write(inventory(), current.revision, "/api/import")).status, 200);
+  const backups = await (await request("/api/backups")).json();
+  const previous = backups.find((item) => item.kind === "import");
+  const recovered = await (await request("/api/backups/" + previous.name)).json();
+  assert.deepEqual(recovered, data);
+  current = await read();
+  assert.equal((await write(recovered, current.revision, "/api/import")).status, 200);
+  assert.deepEqual((await read()).data, data);
+});
+
 test("rack positions persist on disk and survive backup restore", async (t) => {
   const { login, read, write, request, dir } = await server(t);
   await login();

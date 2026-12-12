@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const demo = globalThis.SpoolShelfDemo ?? null;
 const storageKey = demo ? "spool-shelf-demo-v1" : "spool-shelf-v1";
 const lastBrandKey = demo ? "spool-shelf-demo-last-brand" : "spool-shelf-last-brand";
-const { emptyShelf, isWeight, isSpool, isBackup, normalizeBrand, getBrands, rackSlots, rackLabel, moveRackSpool } = ShelfData;
+const { emptyShelf, isWeight, isSpool, isBackup, normalizeBrand, getBrands, getSpoolTypes, saveSpoolType, removeSpoolType, rackSlots, rackLabel, moveRackSpool } = ShelfData;
 const { spoolSvg, emptySlotSvg } = SpoolVisuals;
 const grams = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -23,13 +23,14 @@ let saving = false;
 let browserInventory = null;
 let lastBrand = "";
 let activeRackSlot = null;
+let editingSpoolType = null;
 try {
   const saved = localStorage.getItem(storageKey);
   if (saved) {
     const data = JSON.parse(saved);
     if (!isBackup(data)) throw new Error("Invalid inventory");
     state = data;
-    if (!demo && (data.spools.length || data.brands?.length) && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
+    if (!demo && (data.spools.length || data.brands?.length || data.spoolTypes?.length) && localStorage.getItem("spool-shelf-server-migrated") !== "true") browserInventory = data;
   }
 } catch {
   loadProblem = !demo;
@@ -251,7 +252,7 @@ function row(spool, counted) {
   const element = $("row-template").content.firstElementChild.cloneNode(true);
   element.querySelector("h3").textContent = spool.color;
   element.querySelector(".spool-meta").textContent =
-    [spoolId(spool.id), spool.type, spool.brand, spool.location, spool.rackSlot].filter(Boolean).join(" · ");
+    [spoolId(spool.id), spool.type, spool.brand, spool.location, spool.rackSlot, spool.spoolType].filter(Boolean).join(" · ");
   paintSpoolIcon(element.querySelector(".spool-icon"), spool);
 
   const weight = element.querySelector(".spool-weight");
@@ -312,7 +313,7 @@ function render() {
   const query = $("search").value.trim().toLowerCase().split(/\s+/);
   const filter = $("filter").value;
   const shown = state.spools.filter((spool) => {
-    const searchable = [spoolId(spool.id), spool.color, spool.brand, spool.type, spool.location, spool.rackSlot].join(" ").toLowerCase();
+    const searchable = [spoolId(spool.id), spool.color, spool.brand, spool.type, spool.location, spool.rackSlot, spool.spoolType].join(" ").toLowerCase();
     return query.every((term) => searchable.includes(term)) &&
       (filter === "all" || (filter === "unestimated" && spool.percent === undefined) || Number(filter) === spool.percent);
   });
@@ -603,6 +604,117 @@ function closeQuickBrand() {
   $("quick-brand-name").setCustomValidity("");
 }
 
+function renderSpoolTypeOptions(selected = "") {
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Unspecified";
+  const types = getSpoolTypes(state);
+  const options = types.map((type) => {
+    const option = document.createElement("option");
+    option.value = type.name;
+    option.textContent = type.name + (type.emptyWeight === null ? "" : " · " + grams.format(type.emptyWeight) + " g empty");
+    return option;
+  });
+  $("spool-type-select").replaceChildren(placeholder, ...options);
+  $("spool-type-select").value = types.some((type) => type.name === selected) ? selected : "";
+  renderEmptyWeight();
+}
+
+function renderEmptyWeight() {
+  const type = getSpoolTypes(state).find((type) => type.name === $("spool-type-select").value);
+  $("spool-empty-weight").textContent = type ? (type.emptyWeight === null ? "Empty weight not set." : "Empty spool: " + grams.format(type.emptyWeight) + " g.") : "";
+}
+
+function resetSpoolTypeEditor() {
+  editingSpoolType = null;
+  $("spool-type-name").value = "";
+  $("spool-type-weight").value = "";
+  $("save-spool-type").textContent = "Add type";
+  $("cancel-spool-type-edit").hidden = true;
+}
+
+function renderSpoolTypes() {
+  const rows = getSpoolTypes(state).map((type) => {
+    const row = document.createElement("div");
+    row.className = "brand-row";
+    const label = document.createElement("span");
+    label.textContent = type.name + " · " + (type.emptyWeight === null ? "Weight not set" : grams.format(type.emptyWeight) + " g empty");
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "quiet";
+    edit.textContent = "Edit";
+    edit.setAttribute("aria-label", "Edit " + type.name);
+    edit.addEventListener("click", () => {
+      editingSpoolType = type.name;
+      $("spool-type-name").value = type.name;
+      $("spool-type-weight").value = type.emptyWeight === null ? "" : String(type.emptyWeight);
+      $("save-spool-type").textContent = "Save type";
+      $("cancel-spool-type-edit").hidden = false;
+      $("spool-type-status").textContent = "";
+      $("spool-type-name").focus();
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "quiet";
+    remove.disabled = state.spools.some((spool) => spool.spoolType === type.name);
+    remove.textContent = remove.disabled ? "In use" : "Remove";
+    remove.setAttribute("aria-label", "Remove " + type.name);
+    remove.addEventListener("click", async () => {
+      if (saving) return;
+      try {
+        if (!await commit(removeSpoolType(state, type.name))) {
+          $("spool-type-status").textContent = "Could not save. Refresh before retrying.";
+          return;
+        }
+        if (editingSpoolType === type.name) resetSpoolTypeEditor();
+        renderSpoolTypes();
+        renderSpoolTypeOptions($("spool-type-select").value);
+        $("spool-type-status").textContent = type.name + " removed.";
+      } catch (error) { $("spool-type-status").textContent = error.message; }
+    });
+    actions.append(edit, remove);
+    row.append(label, actions);
+    return row;
+  });
+  $("spool-type-list").replaceChildren(...rows);
+}
+
+function openLists(focusTypes = false) {
+  $("brand-form").reset();
+  $("brand-status").textContent = "";
+  $("spool-type-status").textContent = "";
+  resetSpoolTypeEditor();
+  renderBrands();
+  renderSpoolTypes();
+  $("brands-dialog").showModal();
+  $(focusTypes ? "spool-type-name" : "new-brand-name").focus();
+}
+
+$("spool-type-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (saving) return;
+  try {
+    const weight = $("spool-type-weight").value.trim();
+    const name = normalizeBrand($("spool-type-name").value);
+    const next = saveSpoolType(state, editingSpoolType, name, weight === "" ? null : Number(weight));
+    const selected = $("spool-type-select").value;
+    const renamed = selected === editingSpoolType;
+    if (!await commit(next)) {
+      $("spool-type-status").textContent = "Could not save. Refresh before retrying.";
+      return;
+    }
+    renderSpoolTypeOptions(renamed || !editingSpoolType ? name : selected);
+    resetSpoolTypeEditor();
+    renderSpoolTypes();
+    $("spool-type-status").textContent = name + " saved.";
+  } catch (error) { $("spool-type-status").textContent = error.message; }
+});
+$("cancel-spool-type-edit").addEventListener("click", resetSpoolTypeEditor);
+$("spool-type-select").addEventListener("change", renderEmptyWeight);
+$("manage-spool-types").addEventListener("click", () => openLists(true));
+
 async function saveQuickBrand() {
   const brand = await saveBrand($("quick-brand-name").value);
   if (!brand) return;
@@ -629,6 +741,7 @@ function openSpool(spool, rackSlot = "") {
     if (spool.percent !== undefined) fields.percent.value = String(spool.percent);
   }
   renderBrandOptions(spool ? spool.brand : preferredBrand());
+  renderSpoolTypeOptions(spool?.spoolType ?? "");
   renderRackPositionOptions(spool?.rackSlot ?? rackSlot);
   $("spool-dialog").showModal();
   (spool || fields.brand.value ? fields.color : fields.brand).focus();
@@ -657,6 +770,9 @@ form.addEventListener("submit", async (event) => {
     ...previous, id: editingId ?? state.nextId, color: fields.color.value.trim(),
     brand: fields.brand.value.trim(), type: fields.type.value.trim(), rackSlot
   };
+  const spoolType = $("spool-type-select").value;
+  if (spoolType) spool.spoolType = spoolType;
+  else delete spool.spoolType;
   if (fields.percent.value !== "") spool.percent = Number(fields.percent.value);
   if (!isSpool(spool)) {
     notify("Choose how much filament is remaining.");
@@ -715,13 +831,7 @@ $("rack-new-spool").addEventListener("click", () => {
   $("rack-slot-dialog").close();
   openSpool(undefined, activeRackSlot);
 });
-$("brands-button").addEventListener("click", () => {
-  $("brand-form").reset();
-  $("brand-status").textContent = "";
-  renderBrands();
-  $("brands-dialog").showModal();
-  $("new-brand-name").focus();
-});
+$("brands-button").addEventListener("click", () => openLists());
 $("brand-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (saving) return;

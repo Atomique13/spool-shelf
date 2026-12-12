@@ -6,7 +6,9 @@ The [live demo](https://atomique13.github.io/spool-shelf/) starts with example i
 
 Add a spool with brand, material, color, and a remaining percentage. Material defaults to PLA. **Save & add another** keeps brand and material and clears color and percentage after a successful save.
 
-Choose a brand from the dropdown. **Brands** in the header lets you add brands before entering spools; **New** beside the dropdown adds one without leaving the spool form. Existing spool brands appear automatically. Unused brands can be removed from the list; brands in use stay available. The list is shared across devices and included in JSON backups.
+Choose a brand from the dropdown. **Lists** in the header lets you add brands before entering spools; **New** beside the dropdown adds one without leaving the spool form. Existing spool brands appear automatically. Unused brands can be removed from the list; brands in use stay available. The list is shared across devices and included in JSON backups.
+
+**Spool type** is an optional choice for the physical reel, separate from filament material. **Lists → Spool types**, or **Manage** beside the picker, lets you add types, edit their names and empty weights in grams, and remove unused types. Starter names include SUNLU Gen 1/2/3, Bambu spool, and Elegoo cardboard; weights are blank until you enter them. Renaming a type updates every assigned spool. **Save & add another** also keeps the selected spool type. Types and assignments are shared across devices and included in backups. Empty weights are reference information; percentage estimates and older recorded filament weights keep their existing values.
 
 New spool entries default to the last brand you added or used on this browser, including after a refresh. On first use, the newest spool's brand is selected. Color and percentage start empty; editing a spool keeps that spool's own brand.
 
