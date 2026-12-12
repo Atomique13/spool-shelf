@@ -11,6 +11,20 @@ function rackLabel(slot) {
   return "Row " + slot[1] + " · " + (slot[0] === "L" ? "Left" : "Right") + " · Position " + slot[3];
 }
 
+function moveRackSpool(spools, id, slot, swap = false) {
+  if (slot === "") slot = null;
+  if (slot !== null && !rackSlots.includes(slot)) throw new Error("Choose a rack position.");
+  const source = spools.find((spool) => spool.id === id);
+  if (!source) throw new Error("Spool not found.");
+  const target = slot && spools.find((spool) => spool.rackSlot === slot && spool.id !== id);
+  if (target && (!swap || !rackSlots.includes(source.rackSlot))) throw new Error("That rack position is occupied. Choose another.");
+  return spools.map((spool) => {
+    if (spool.id === id) return { ...spool, rackSlot: slot };
+    if (target && spool.id === target.id) return { ...spool, rackSlot: source.rackSlot };
+    return spool;
+  });
+}
+
 function normalizeBrand(brand) {
   return brand.trim().replace(/\s+/g, " ");
 }
@@ -66,7 +80,7 @@ function netWeight(gross, tare) {
   return Math.round((gross - tare) * 100) / 100;
 }
 
-const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight, normalizeBrand, getBrands, rackSlots, rackLabel };
+const api = { levels, emptyShelf, isWeight, isSpool, isBackup, netWeight, normalizeBrand, getBrands, rackSlots, rackLabel, moveRackSpool };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.ShelfData = api;
 })(globalThis);

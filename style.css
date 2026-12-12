@@ -32,7 +32,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .top-inner { display: flex; align-items: center; justify-content: space-between; min-height: 4.65rem; }
 .brand { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; font-size: 1.15rem; font-weight: 750; letter-spacing: -.025em; }
 .brand-accent { color: var(--text); margin-left: .19rem; }
-.spool-icon { display: block; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%; color: var(--accent); border: 2px solid currentColor; background: radial-gradient(circle, currentColor 11%, transparent 13% 32%, currentColor 34% 39%, transparent 42% 52%, currentColor 54% 60%, transparent 62%); }
+.spool-icon { display: block; flex-shrink: 0; aspect-ratio: 1; color: var(--accent); }
+.spool-icon svg { display: block; width: 100%; height: 100%; }
 .brand-icon { display: block; flex-shrink: 0; width: 2rem; height: 2rem; margin-right: .55rem; }
 main { padding: 1rem 0 calc(1.5rem + env(safe-area-inset-bottom)); }
 .summary { border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); }
@@ -125,9 +126,10 @@ button:disabled { opacity: .6; cursor: wait; }
 .rack-bay-title { display: block; text-align: left; font-size: .8rem; color: var(--muted); margin-bottom: .6rem; }
 .rack-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .2rem; }
 .rack-preview-position { min-width: 0; display: grid; justify-items: center; gap: .35rem; }
-.rack-reel { width: min(100%, 1.8rem); }
-.rack-reel-empty { background: none; border-style: dashed; color: #777; }
-.rack-preview-id { width: 100%; font-size: clamp(.6rem, 2.5vw, .75rem); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.rack-reel { width: min(100%, 2.5rem); }
+.rack-reel-empty { color: #777; }
+.rack-preview-material { width: 100%; font-size: clamp(.6rem, 2.4vw, .8rem); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.rack-preview-level { width: 100%; color: var(--muted); font-size: clamp(.55rem, 2.2vw, .75rem); line-height: 1.15; font-weight: 400; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .rack-unplaced { margin-top: 1rem; }
 .rack-unplaced summary { cursor: pointer; min-height: 44px; padding-block: .7rem; }
 .rack-bay-slots { display: grid; gap: .5rem; margin-top: .75rem; }

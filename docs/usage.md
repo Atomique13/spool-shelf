@@ -16,6 +16,10 @@ New spool entries default to the last brand you added or used on this browser, i
 
 Tap a compartment, then an empty position to place an existing spool or add a new one there. Tap an occupied position to edit that spool. You can move it using **Rack position**, or select **Not on rack** to unassign it. Occupied positions cannot be assigned twice. **Save & add another** advances to the next free position in the same compartment, or leaves the position unassigned when no later position is free.
 
+To swap two placed spools, edit one and choose the other spool's occupied **Rack position**. Save and confirm the exchange; both positions change together. Each spool keeps its own brand, material, remaining amount, and stocktake status. A new or unplaced spool can only move to an empty position.
+
+Rack labels show material and remaining amount. Spool drawings show different amounts of wound filament for 0%, 25%, 50%, 75%, and 100%. A dashed plus marks a free position; older records without a percentage show a neutral question mark and their recorded grams. Spool IDs remain in the compartment details and inventory.
+
 Existing spools start under **Not on rack** until you place them. Rack positions are shared across devices and included in JSON and server backups; older location notes are preserved. Removing a spool frees its position.
 
 **Statistics** groups the whole inventory by material and color family. Red, Cherry Red, and Lightred combine as Red. PLA, PLA+, and Silk PLA stay separate. Kilograms assume 1 kg per full spool and use the remaining percentage; older entries use their recorded grams. Unknown weights are excluded and flagged.

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { isBackup, rackSlots } = require("../data-model");
 const { createInventory } = require("../demo/demo");
+const { spoolSvg, emptySlotSvg } = require("../spool-visuals");
 const root = path.resolve(__dirname, "..");
 const output = path.join(root, "_site");
 
@@ -14,9 +15,9 @@ function preview(data) {
   const kg = data.spools.reduce((total, spool) => total + spool.percent / 100, 0);
   const icon = fs.readFileSync(path.join(root, "assets/icon.svg"), "utf8").replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
   const parts = [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="850" viewBox="0 0 1000 850" role="img" aria-labelledby="title desc">',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="960" viewBox="0 0 1000 960" role="img" aria-labelledby="title desc">',
     '<title id="title">Spool Shelf example rack</title><desc id="desc">Illustration of the demo inventory in a rack with two columns, six rows, and five spool positions per compartment.</desc>',
-    '<rect width="1000" height="850" rx="18" fill="#1a1a1a"/>',
+    '<rect width="1000" height="960" rx="18" fill="#1a1a1a"/>',
     '<g font-family="system-ui, sans-serif" fill="#e8e8e8">',
     '<svg x="32" y="24" width="48" height="48" viewBox="0 0 512 512">' + icon + '</svg>',
     '<text x="96" y="57" font-size="27" font-weight="700">Spool Shelf</text>',
@@ -25,28 +26,28 @@ function preview(data) {
     '<path d="M32 130h936" stroke="#484848"/>',
     '<text x="32" y="168" font-size="21" font-weight="650">Your rack</text>',
     '<text x="968" y="167" text-anchor="end" font-size="13" fill="#b5b5b5">Rows top to bottom · Positions left to right</text>',
-    '<path d="M36 190v614h928V190" fill="none" stroke="#555" stroke-width="8"/>'
+    '<path d="M36 190v722h928V190" fill="none" stroke="#555" stroke-width="8"/>'
   ];
   for (let row = 1; row <= 6; row++) {
     for (const [column, side] of ["L", "R"].entries()) {
       const x = 44 + column * 460;
-      const y = 196 + (row - 1) * 102;
-      parts.push('<rect x="' + x + '" y="' + y + '" width="452" height="94" rx="3" fill="#262626" stroke="#484848"/>');
-      parts.push('<path d="M' + x + ' ' + (y + 90) + 'h452" stroke="#555" stroke-width="5"/>');
+      const y = 196 + (row - 1) * 120;
+      parts.push('<rect x="' + x + '" y="' + y + '" width="452" height="112" rx="3" fill="#262626" stroke="#484848"/>');
+      parts.push('<path d="M' + x + ' ' + (y + 108) + 'h452" stroke="#555" stroke-width="5"/>');
       parts.push('<text x="' + (x + 12) + '" y="' + (y + 20) + '" font-size="13" fill="#b5b5b5">Row ' + row + ' · ' + (side === "L" ? "Left" : "Right") + '</text>');
       for (let position = 1; position <= 5; position++) {
         const spool = occupied.get(side + row + "-" + position);
         const cx = x + (position - 0.5) * 90.4;
-        const cy = y + 51;
+        const cy = y + 48;
         const family = spool && Object.keys(colors).find((color) => spool.color.toLowerCase().includes(color));
         const color = colors[family] ?? "#b5b5b5";
-        parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="17" fill="none" stroke="' + (spool ? color : "#777") + '" stroke-width="2.5"' + (spool ? "" : ' stroke-dasharray="4 4"') + '/>');
-        if (spool) parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="11" fill="none" stroke="' + color + '" stroke-width="2"/><circle cx="' + cx + '" cy="' + cy + '" r="3" fill="' + color + '"/>');
-        parts.push('<text x="' + cx + '" y="' + (y + 82) + '" text-anchor="middle" font-size="12">' + escape(spool ? "S" + String(spool.id).padStart(3, "0") : "—") + '</text>');
+        parts.push('<g transform="translate(' + (cx - 22) + ' ' + (cy - 22) + ') scale(.6875)" color="' + color + '">' + (spool ? spoolSvg(spool.percent) : emptySlotSvg()) + '</g>');
+        parts.push('<text x="' + cx + '" y="' + (y + 83) + '" text-anchor="middle" font-size="12">' + escape(spool ? spool.type : "—") + '</text>');
+        if (spool) parts.push('<text x="' + cx + '" y="' + (y + 99) + '" text-anchor="middle" font-size="11" fill="#b5b5b5">' + spool.percent + '%</text>');
       }
     }
   }
-  parts.push('<text x="32" y="835" font-size="14" fill="#b5b5b5">Example inventory · Place, edit, and recount spools in the live demo</text></g></svg>');
+  parts.push('<text x="32" y="945" font-size="14" fill="#b5b5b5">Example inventory · Material labels and remaining filament shown on each spool</text></g></svg>');
   return parts.join("\n") + "\n";
 }
 
@@ -58,7 +59,7 @@ function build() {
       (fs.existsSync(output) && fs.lstatSync(output).isSymbolicLink())) throw new Error("Unexpected Pages output path.");
   fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(output);
-  for (const file of ["app.js", "data-model.js", "style.css", "favicon.ico", "site.webmanifest"]) fs.copyFileSync(path.join(root, file), path.join(output, file));
+  for (const file of ["app.js", "data-model.js", "spool-visuals.js", "style.css", "favicon.ico", "site.webmanifest"]) fs.copyFileSync(path.join(root, file), path.join(output, file));
   fs.cpSync(path.join(root, "assets"), path.join(output, "assets"), { recursive: true });
   fs.copyFileSync(path.join(root, "demo/demo.js"), path.join(output, "demo.js"));
   const original = fs.readFileSync(path.join(root, "index.html"), "utf8");

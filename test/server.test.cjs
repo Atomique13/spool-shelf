@@ -240,6 +240,27 @@ test("duplicate and out-of-range rack positions are rejected without overwriting
   assert.deepEqual((await read()).data, initial.data);
 });
 
+test("a rack swap persists as one revision and stale retries cannot reverse it", async (t) => {
+  const { moveRackSpool } = require("../data-model");
+  const { login, read, write, dir } = await server(t);
+  await login();
+  const data = inventory();
+  data.spools[0].rackSlot = "L1-1";
+  data.spools.push({ id: 2, brand: "Prusament", type: "PETG", color: "Blue", percent: 25, rackSlot: "R6-5", location: "Keep this note" });
+  data.nextId = 3;
+  let current = await read();
+  assert.equal((await write(data, current.revision)).status, 200);
+  current = await read();
+  const swapped = { ...data, spools: moveRackSpool(data.spools, 1, "R6-5", true) };
+  const response = await write(swapped, current.revision);
+  assert.equal(response.status, 200);
+  assert.notEqual(response.headers.get("etag"), current.revision);
+  assert.deepEqual((await read()).data, swapped);
+  assert.deepEqual(createStore(path.join(dir, "data.json")).read().data, swapped);
+  assert.equal((await write(data, current.revision)).status, 409);
+  assert.deepEqual((await read()).data, swapped);
+});
+
 test("a full 60-position rack still allows extra unassigned inventory", async (t) => {
   const { login, read, write } = await server(t);
   const { rackSlots } = require("../data-model");

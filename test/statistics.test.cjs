@@ -38,6 +38,7 @@ function app(saved = null, preferences = {}, demoMode = false) {
     }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "data-model.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "spool-visuals.js"), "utf8"), context);
   if (demoMode) {
     context.fetch = async (...args) => { requests.push(args); throw new Error("Demo must not call the backend"); };
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "demo", "demo.js"), "utf8"), context);
@@ -497,15 +498,96 @@ test("rack taps open occupied spools or let you place an unassigned spool", asyn
   assert.equal(fields.percent.value, "");
 });
 
-test("the position picker preserves your current position and disables other occupied positions", () => {
+test("placed spools can choose occupied positions for swapping, while new spools cannot", () => {
   const instance = app();
   const fields = spoolFields(instance);
   instance.evaluate('state.spools = [{id:1,brand:"eSUN",type:"PLA",color:"Red",percent:100,rackSlot:"L1-1"},{id:2,brand:"eSUN",type:"PLA",color:"Blue",percent:100,rackSlot:"L1-2"}]; state.nextId = 3; openSpool(state.spools[0]); null');
   const options = fields.rackSlot.children.slice(1).flatMap((group) => group.children);
   assert.equal(fields.rackSlot.value, "L1-1");
   assert.equal(options.find((option) => option.value === "L1-1").disabled, false);
-  assert.equal(options.find((option) => option.value === "L1-2").disabled, true);
+  assert.equal(options.find((option) => option.value === "L1-2").disabled, false);
+  assert.match(options.find((option) => option.value === "L1-2").textContent, /Swap with/);
   assert.equal(options.find((option) => option.value === "R6-5").disabled, false);
+  instance.evaluate('openSpool(); null');
+  const newOptions = fields.rackSlot.children.slice(1).flatMap((group) => group.children);
+  assert.equal(newOptions.find((option) => option.value === "L1-2").disabled, true);
+});
+
+test("saving to an occupied position confirms and swaps both spools in one save", async () => {
+  const instance = networkApp();
+  const { get, context, evaluate, writes } = instance;
+  const fields = spoolFields(instance);
+  const source = { id: 1, brand: "SUNLU", type: "PLA", color: "Red", percent: 75, rackSlot: "L1-1", location: "Source note" };
+  const target = { id: 2, brand: "Prusament", type: "PETG", color: "Blue", percent: 25, rackSlot: "R6-5", location: "Target note" };
+  evaluate(`state.spools = ${JSON.stringify([source, target])}; state.nextId = 3; state.count = {checked:[2]}; openSpool(state.spools[0]); null`);
+  const confirmations = [];
+  context.confirm = (message) => { confirmations.push(message); return true; };
+  fields.rackSlot.value = "R6-5";
+  fields.percent.value = "50";
+  fields.type.value = "PLA+";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-spool") });
+  assert.deepEqual(evaluate("state.spools[0]"), { ...source, rackSlot: "R6-5", percent: 50, type: "PLA+" });
+  assert.deepEqual(evaluate("state.spools[1]"), { ...target, rackSlot: "L1-1" });
+  assert.deepEqual(evaluate("state.count.checked"), [2]);
+  assert.equal(evaluate("isBackup(state)"), true);
+  assert.equal(writes.filter(([key]) => key === "spool-shelf-v1").length, 1);
+  assert.equal(confirmations.length, 1);
+  assert.match(confirmations[0], /S001 in L1-1 with S002 in R6-5/);
+});
+
+test("canceling a swap preserves both positions and keeps the unsaved form", async () => {
+  const instance = networkApp();
+  const { get, context, evaluate, writes } = instance;
+  const fields = spoolFields(instance);
+  evaluate('state.spools = [{id:1,brand:"SUNLU",type:"PLA",color:"Red",percent:75,rackSlot:"L1-1"},{id:2,brand:"eSUN",type:"PETG",color:"Blue",percent:25,rackSlot:"R6-5"}]; state.nextId = 3; openSpool(state.spools[0]); null');
+  const before = evaluate("state");
+  context.confirm = () => false;
+  fields.rackSlot.value = "R6-5";
+  fields.color.value = "Cherry Red";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-spool") });
+  assert.deepEqual(evaluate("state"), before);
+  assert.equal(fields.color.value, "Cherry Red");
+  assert.equal(fields.rackSlot.value, "R6-5");
+  assert.equal(writes.length, 0);
+});
+
+test("a failed server swap keeps both confirmed positions and sends one complete exchange", async () => {
+  const instance = networkApp();
+  const { get, context, evaluate, writes } = instance;
+  const fields = spoolFields(instance);
+  evaluate('state.spools = [{id:1,brand:"SUNLU",type:"PLA",color:"Red",percent:75,rackSlot:"L1-1"},{id:2,brand:"eSUN",type:"PETG",color:"Blue",percent:25,rackSlot:"R6-5"}]; state.nextId = 3; storageMode = "server"; serverReady = true; serverRevision = "old"; openSpool(state.spools[0]); null');
+  const before = evaluate("state");
+  const submitted = [];
+  context.fetch = async (_url, options) => {
+    submitted.push(JSON.parse(options.body));
+    return response({ error: "Inventory changed on another device. Refresh before saving." }, 409);
+  };
+  fields.rackSlot.value = "R6-5";
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-spool") });
+  assert.deepEqual(evaluate("state"), before);
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].spools[0].rackSlot, "R6-5");
+  assert.equal(submitted[0].spools[1].rackSlot, "L1-1");
+  assert.equal(writes.length, 0);
+});
+
+test("rack labels show material and remaining level, with spool IDs kept in details", () => {
+  const { evaluate, get } = app();
+  evaluate('state.spools = [{id:1,brand:"SUNLU",type:"PETG",color:"Red",percent:25,rackSlot:"L1-1"}]; state.nextId = 2; showView("rack"); null');
+  const positions = get("rack-grid").children[0].children[1].children;
+  assert.equal(positions[0].children[1].textContent, "PETG");
+  assert.equal(positions[0].children[2].textContent, "25%");
+  assert.match(positions[0].title, /S001/);
+  assert.notEqual(positions[0].children[0].innerHTML, positions[1].children[0].innerHTML);
+});
+
+test("legacy weights use a neutral unknown-level icon and keep their recorded grams", () => {
+  const { evaluate, get } = app();
+  evaluate('state.spools = [{id:1,brand:"SUNLU",type:"PLA",color:"Red",mode:"direct",remaining:375,gross:null,tare:null,rackSlot:"L1-1"}]; state.nextId = 2; showView("rack"); null');
+  const position = get("rack-grid").children[0].children[1].children[0];
+  assert.equal(position.children[2].textContent, "375 g");
+  assert.match(position.children[0].innerHTML, />\?<\/text>/);
+  assert.equal(evaluate("state.spools[0].percent ?? null"), null);
 });
 
 test("batch entry advances to the next free spot in the same compartment", async () => {

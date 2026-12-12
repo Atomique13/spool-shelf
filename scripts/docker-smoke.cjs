@@ -73,7 +73,7 @@ async function main() {
     assert.equal((await request("/api/data")).status, 401);
     await login();
     assert.equal((await request("/")).status, 200);
-    for (const asset of ["app.js", "data-model.js", "style.css"]) assert.equal((await request("/" + asset)).status, 200);
+    for (const asset of ["app.js", "data-model.js", "spool-visuals.js", "style.css"]) assert.equal((await request("/" + asset)).status, 200);
 
     const initial = await read();
     const data = { version: 1, nextId: 2, brands: ["Smoke test", "Unused brand"],
