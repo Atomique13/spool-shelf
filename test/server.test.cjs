@@ -225,6 +225,30 @@ test("spool types and empty weights persist, back up and restore alongside older
   assert.deepEqual((await read()).data, data);
 });
 
+test("custom icon colors persist through backup restore and reject invalid color values", async (t) => {
+  const { login, read, write, request, dir } = await server(t);
+  await login();
+  const data = inventory(75);
+  data.spools[0].colorHex = "#123456";
+  let current = await read();
+  assert.equal((await write(data, current.revision)).status, 200);
+  assert.deepEqual(createStore(path.join(dir, "data.json")).read().data, data);
+  current = await read();
+  for (const colorHex of [null, "red", "#123", "#12345g", 123456]) {
+    const invalid = structuredClone(data);
+    invalid.spools[0].colorHex = colorHex;
+    assert.equal((await write(invalid, current.revision)).status, 400);
+  }
+  assert.equal((await write(inventory(), current.revision, "/api/import")).status, 200);
+  const backups = await (await request("/api/backups")).json();
+  const previous = backups.find(item => item.kind === "import");
+  const recovered = await (await request("/api/backups/" + previous.name)).json();
+  assert.deepEqual(recovered, data);
+  current = await read();
+  assert.equal((await write(recovered, current.revision, "/api/import")).status, 200);
+  assert.deepEqual((await read()).data, data);
+});
+
 test("rack positions persist on disk and survive backup restore", async (t) => {
   const { login, read, write, request, dir } = await server(t);
   await login();

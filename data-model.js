@@ -70,6 +70,7 @@ function isSpool(spool) {
       !spool.color.trim() || !spool.type.trim() ||
       (spool.location !== undefined && (typeof spool.location !== "string" || spool.location.length > 60)) ||
       (spool.spoolType != null && (typeof spool.spoolType !== "string" || !spool.spoolType.trim() || spool.spoolType.length > 60)) ||
+      (spool.colorHex !== undefined && (typeof spool.colorHex !== "string" || !/^#[0-9a-f]{6}$/i.test(spool.colorHex))) ||
       (spool.rackSlot != null && spool.rackSlot !== "" && !rackSlots.includes(spool.rackSlot))) return false;
   if (Object.hasOwn(spool, "percent")) return levels.includes(spool.percent);
   return modes.includes(spool.mode) &&

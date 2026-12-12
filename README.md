@@ -25,6 +25,7 @@ Open [localhost:8080](http://localhost:8080) and sign in. Inventory and backups 
 ## What it does
 
 - Quickly enter spools with brand, material, color, and remaining percentage.
+- Infer icon colors from names and shade modifiers, or pick a custom color.
 - Choose saved brands and keep brand/material when saving another spool.
 - Manage spool types and their empty weights, then select a type for each spool.
 - Track counted and unchecked spools during a stocktake.

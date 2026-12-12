@@ -39,7 +39,7 @@ function preview(data) {
         const spool = occupied.get(side + row + "-" + position);
         const cx = x + (position - 0.5) * 90.4;
         const cy = y + 49;
-        const appearance = spoolAppearance(spool?.color ?? "");
+        const appearance = spoolAppearance(spool?.color ?? "", spool?.colorHex);
         const color = appearance.color;
         parts.push('<g transform="translate(' + (cx - 27) + ' ' + (cy - 27) + ') scale(.84375)" color="' + color + '">' + (spool ? spoolSvg(spool.percent, appearance.finish) : emptySlotSvg()) + '</g>');
         parts.push('<text x="' + cx + '" y="' + (y + 88) + '" text-anchor="middle" font-size="12">' + escape(spool ? spool.type : "—") + '</text>');

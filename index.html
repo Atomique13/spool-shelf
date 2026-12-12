@@ -10,11 +10,11 @@
 <link rel="icon" href="assets/icon.svg?v=1" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=1" sizes="180x180">
 <link rel="manifest" href="site.webmanifest">
-<link rel="stylesheet" href="style.css?v=15">
-<script src="data-model.js?v=15" defer></script>
-<script src="spool-visuals.js?v=15" defer></script>
-<script src="filament-colors.js?v=15" defer></script>
-<script src="app.js?v=15" defer></script>
+<link rel="stylesheet" href="style.css?v=16">
+<script src="data-model.js?v=16" defer></script>
+<script src="spool-visuals.js?v=16" defer></script>
+<script src="filament-colors.js?v=16" defer></script>
+<script src="app.js?v=16" defer></script>
 </head>
 <body>
 <header class="top">
@@ -136,7 +136,15 @@
         </div>
       </div>
       <label>Material <input name="type" maxlength="60" list="materials" autocomplete="off" value="PLA" required></label>
-      <label class="color-field">Color <input name="color" maxlength="60" placeholder="e.g. Matte black" required></label>
+      <div class="color-field">
+        <label>Color <input name="color" maxlength="60" placeholder="e.g. Matte black" required></label>
+        <div class="color-preview">
+          <label for="color-swatch" class="sr-only">Choose icon color</label>
+          <input id="color-swatch" type="color" value="#b5b5b5" aria-describedby="color-preview-status">
+          <span id="color-preview-status" class="hint">Automatic</span>
+          <button id="auto-color" class="quiet" type="button" hidden>Use automatic</button>
+        </div>
+      </div>
       <label class="color-field">Rack position <select name="rackSlot" id="spool-rack-slot"><option value="">Not on rack</option></select></label>
       <div class="color-field">
         <label for="spool-type-select">Spool type <span class="hint">(optional)</span></label>

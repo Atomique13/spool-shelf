@@ -7,7 +7,7 @@ const { spoolSvg } = require("../spool-visuals");
 test("named shades keep their family while producing distinct representative colors", () => {
   for (const [family, names] of [
     ["Green", ["Green", "Mint Green", "Olive green", "Bright Green", "Mistletoe Green"]],
-    ["Blue", ["Blue", "Sky blue", "Klein Blue", "Indigo"]],
+    ["Blue", ["Blue", "Sky blue", "Dark Blue", "Indigo"]],
     ["Brown", ["Brown", "Chocolate", "Oak", "Wood"]],
     ["Pink", ["Pink", "Magenta"]]
   ]) {
@@ -21,6 +21,32 @@ test("named shades keep their family while producing distinct representative col
   assert.equal(colorFamily("Green silk voma"), "Green");
   assert.equal(colorFamily("Voron Red"), "Red");
   assert.equal(colorFamily("Highlight Yellow"), "Yellow");
+});
+
+test("unseen combinations compose modifiers and joined names without a full-name lookup", () => {
+  for (const [name, joined, base] of [
+    ["Dark mint green", "darkmintgreen", "Green"],
+    ["Pale forest blue", "paleforestblue", "Blue"],
+    ["Pastel sky purple", "pastelskypurple", "Purple"],
+    ["Neon deep pink", "neondeeppink", "Pink"]
+  ]) {
+    assert.equal(colorFamily(name), base);
+    assert.deepEqual(spoolAppearance(name), spoolAppearance(joined));
+    assert.notEqual(spoolAppearance(name).color, spoolAppearance(base).color);
+  }
+  assert.deepEqual(spoolAppearance("Klein Blue"), spoolAppearance("Blue")); // Unknown branding uses the named base.
+  assert.equal(colorFamily("Infrared"), "infrared");
+  assert.notEqual(spoolAppearance("Sky Blue").color, spoolAppearance("Light Sky Blue").color);
+});
+
+test("a valid custom swatch overrides the inferred shade without changing statistics or finishes", () => {
+  assert.equal(spoolAppearance("Ocean Mist", "#Ab12Cd").color, "#ab12cd");
+  assert.equal(colorFamily("Ocean Mist"), "ocean mist");
+  assert.equal(spoolAppearance("Sparkle Gold", "#987654").finish, "sparkle");
+  assert.deepEqual(spoolAppearance("Tricolor", "#987654"), { color: "#987654", finish: "solid" });
+  for (const invalid of [null, "red", "#123", "#12345g", '<svg onload="alert(1)">']) {
+    assert.deepEqual(spoolAppearance("Blue", invalid), spoolAppearance("Blue"));
+  }
 });
 
 test("clear and translucent colors retain the appropriate statistics family and finish", () => {

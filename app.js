@@ -24,6 +24,7 @@ let browserInventory = null;
 let lastBrand = "";
 let activeRackSlot = null;
 let editingSpoolType = null;
+let draftColorHex = null;
 try {
   const saved = localStorage.getItem(storageKey);
   if (saved) {
@@ -339,7 +340,7 @@ function rackOccupant(slot, exceptId = null) {
 
 function paintSpoolIcon(icon, spool) {
   // SVG markup contains only fixed shapes and one of the five validated levels.
-  const appearance = spoolAppearance(spool.color);
+  const appearance = spoolAppearance(spool.color, spool.colorHex);
   icon.innerHTML = spoolSvg(spool.percent, appearance.finish);
   icon.style.color = appearance.color;
 }
@@ -714,6 +715,8 @@ function openSpool(spool, rackSlot = "") {
     for (const key of ["type", "color"]) fields[key].value = spool[key];
     if (spool.percent !== undefined) fields.percent.value = String(spool.percent);
   }
+  draftColorHex = spool?.colorHex ?? null;
+  renderColorPreview();
   renderBrandOptions(spool ? spool.brand : preferredBrand());
   renderSpoolTypeOptions(spool?.spoolType ?? "");
   renderRackPositionOptions(spool?.rackSlot ?? rackSlot);
@@ -724,6 +727,25 @@ function openSpool(spool, rackSlot = "") {
 form.addEventListener("input", (event) => {
   event.target.setCustomValidity("");
   $("form-status").textContent = "";
+  if (event.target === fields.color) {
+    draftColorHex = null;
+    renderColorPreview();
+  }
+});
+
+function renderColorPreview() {
+  const appearance = spoolAppearance(fields.color.value, draftColorHex);
+  $("color-swatch").value = appearance.color;
+  $("color-preview-status").textContent = draftColorHex ? "Custom color" : appearance.color === "#b5b5b5" ? "Unknown shade · tap to choose" : "Automatic · tap to adjust";
+  $("auto-color").hidden = !draftColorHex;
+}
+$("color-swatch").addEventListener("input", () => {
+  draftColorHex = $("color-swatch").value;
+  renderColorPreview();
+});
+$("auto-color").addEventListener("click", () => {
+  draftColorHex = null;
+  renderColorPreview();
 });
 
 form.addEventListener("submit", async (event) => {
@@ -747,6 +769,8 @@ form.addEventListener("submit", async (event) => {
   const spoolType = $("spool-type-select").value;
   if (spoolType) spool.spoolType = spoolType;
   else delete spool.spoolType;
+  if (draftColorHex) spool.colorHex = draftColorHex;
+  else delete spool.colorHex;
   if (fields.percent.value !== "") spool.percent = Number(fields.percent.value);
   if (!isSpool(spool)) {
     notify("Choose how much filament is remaining.");
@@ -765,6 +789,8 @@ form.addEventListener("submit", async (event) => {
   if (event.submitter === $("save-another")) {
     $("dialog-title").textContent = "Add " + spoolId(state.nextId);
     fields.color.value = "";
+    draftColorHex = null;
+    renderColorPreview();
     for (const option of fields.percent) option.checked = false;
     renderBrandOptions(spool.brand);
     const nextSlot = nextRackSlot(spool.rackSlot);

@@ -57,6 +57,47 @@ function networkApp(saved = null) {
   return instance;
 }
 
+test("automatic color preview follows typing and custom colors survive save and reload", async () => {
+  const instance = app();
+  const { get, evaluate } = instance;
+  const fields = spoolFields(instance);
+  evaluate('openSpool(); null');
+  fields.brand.value = "SUNLU";
+  fields.color.value = "Dark mint green";
+  fields.percent.value = "75";
+  get("spool-form").listeners.input({ target: fields.color });
+  assert.equal(get("color-swatch").value, evaluate('spoolAppearance("Dark mint green").color'));
+  get("color-swatch").value = "#123456";
+  get("color-swatch").listeners.input();
+  assert.equal(get("color-preview-status").textContent, "Custom color");
+  await get("spool-form").listeners.submit({ preventDefault() {}, submitter: get("save-another") });
+  assert.equal(evaluate("state.spools[0].colorHex"), "#123456");
+  assert.equal(evaluate("draftColorHex"), null);
+  assert.equal(get("auto-color").hidden, true);
+  assert.equal(fields.color.value, "");
+  const refreshed = app(JSON.stringify(evaluate("state")));
+  spoolFields(refreshed);
+  refreshed.evaluate('openSpool(state.spools[0]); null');
+  assert.equal(refreshed.get("color-swatch").value, "#123456");
+  refreshed.get("auto-color").listeners.click();
+  await refreshed.get("spool-form").listeners.submit({ preventDefault() {}, submitter: refreshed.get("save-spool") });
+  assert.equal(refreshed.evaluate('Object.hasOwn(state.spools[0], "colorHex")'), false);
+});
+
+test("changing a custom color name returns to inference and unusual names can be chosen manually", () => {
+  const instance = app();
+  const { get, evaluate } = instance;
+  const fields = spoolFields(instance);
+  evaluate('openSpool(); null');
+  get("color-swatch").value = "#abcdef";
+  get("color-swatch").listeners.input();
+  fields.color.value = "Ocean Mist";
+  get("spool-form").listeners.input({ target: fields.color });
+  assert.equal(evaluate("draftColorHex"), null);
+  assert.match(get("color-preview-status").textContent, /Unknown shade/);
+  assert.equal(get("color-swatch").value, "#b5b5b5");
+});
+
 test("spool type selection survives batch entry, editing, reload and can be cleared", async () => {
   const instance = app();
   const { get, evaluate } = instance;
