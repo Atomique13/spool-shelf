@@ -63,8 +63,8 @@ select { appearance: none; padding-right: 2.15rem; background-image: linear-grad
 h2 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
 .list-head { margin: 1.35rem 0 .65rem; }
 .spool-list { display: grid; gap: .5rem; }
-.spool { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto auto; align-items: center; gap: .65rem; border: 1px solid var(--line); background: var(--panel); padding: .65rem .75rem; border-radius: .4rem; }
-.spool-icon { width: 2rem; }
+.spool { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto auto; align-items: center; gap: .65rem; border: 1px solid var(--line); background: var(--panel); padding: .65rem .75rem; border-radius: .4rem; }
+.spool-icon { width: 2.75rem; }
 .spool h3 { margin: 0 0 .2rem; font-size: 1rem; overflow-wrap: anywhere; }
 .spool-meta { overflow-wrap: anywhere; }
 .spool-weight { font-weight: 700; font-size: .94rem; font-variant-numeric: tabular-nums; }
@@ -126,7 +126,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .rack-bay-title { display: block; text-align: left; font-size: .8rem; color: var(--muted); margin-bottom: .6rem; }
 .rack-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .2rem; }
 .rack-preview-position { min-width: 0; display: grid; justify-items: center; gap: .35rem; }
-.rack-reel { width: min(100%, 2.5rem); }
+.rack-reel { width: min(100%, 3.5rem); }
 .rack-reel-empty { color: #777; }
 .rack-preview-material { width: 100%; font-size: clamp(.6rem, 2.4vw, .8rem); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .rack-preview-level { width: 100%; color: var(--muted); font-size: clamp(.55rem, 2.2vw, .75rem); line-height: 1.15; font-weight: 400; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -141,7 +141,7 @@ button:disabled { opacity: .6; cursor: wait; }
 @media (max-width: 36rem) {
   main { padding-top: 1rem; }
   .top-inner { min-height: 3.9rem; }
-  .spool { grid-template-columns: 2rem minmax(0, 1fr) auto; }
+  .spool { grid-template-columns: 2.75rem minmax(0, 1fr) auto; }
   .spool-actions { grid-column: 2 / -1; }
   .spool-actions button { min-width: 4rem; }
   .toolbar { margin: 1rem 0; display: grid; grid-template-columns: 1fr; }

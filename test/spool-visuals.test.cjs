@@ -13,7 +13,7 @@ test("five remaining levels have distinct spool graphics and free spots have a s
     assert.doesNotMatch(icon, />\?<\/text>/);
     assert.notEqual(icon, emptySlotSvg());
   }
-  assert.doesNotMatch(spoolSvg(0), /fill="currentColor"/);
+  assert.match(spoolSvg(0), /fill="currentColor"/);
   assert.match(spoolSvg(100), /fill="currentColor"/);
   assert.match(emptySlotSvg(), /stroke-dasharray/);
 });

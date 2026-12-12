@@ -18,7 +18,7 @@ Tap a compartment, then an empty position to place an existing spool or add a ne
 
 To swap two placed spools, edit one and choose the other spool's occupied **Rack position**. Save and confirm the exchange; both positions change together. Each spool keeps its own brand, material, remaining amount, and stocktake status. A new or unplaced spool can only move to an empty position.
 
-Rack labels show material and remaining amount. Spool drawings show different amounts of wound filament for 0%, 25%, 50%, 75%, and 100%. A dashed plus marks a free position; older records without a percentage show a neutral question mark and their recorded grams. Spool IDs remain in the compartment details and inventory.
+Rack labels show material and remaining amount. Spool drawings show different amounts of wound filament for 0%, 25%, 50%, 75%, and 100%. The 0% estimate keeps a small band of filament color visible for an almost-empty spool. A dashed plus marks a free position; older records without a percentage show a neutral question mark and their recorded grams. Spool IDs remain in the compartment details and inventory.
 
 Existing spools start under **Not on rack** until you place them. Rack positions are shared across devices and included in JSON and server backups; older location notes are preserved. Removing a spool frees its position.
 

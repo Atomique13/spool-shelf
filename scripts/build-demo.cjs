@@ -38,12 +38,12 @@ function preview(data) {
       for (let position = 1; position <= 5; position++) {
         const spool = occupied.get(side + row + "-" + position);
         const cx = x + (position - 0.5) * 90.4;
-        const cy = y + 48;
+        const cy = y + 49;
         const family = spool && Object.keys(colors).find((color) => spool.color.toLowerCase().includes(color));
         const color = colors[family] ?? "#b5b5b5";
-        parts.push('<g transform="translate(' + (cx - 22) + ' ' + (cy - 22) + ') scale(.6875)" color="' + color + '">' + (spool ? spoolSvg(spool.percent) : emptySlotSvg()) + '</g>');
-        parts.push('<text x="' + cx + '" y="' + (y + 83) + '" text-anchor="middle" font-size="12">' + escape(spool ? spool.type : "—") + '</text>');
-        if (spool) parts.push('<text x="' + cx + '" y="' + (y + 99) + '" text-anchor="middle" font-size="11" fill="#b5b5b5">' + spool.percent + '%</text>');
+        parts.push('<g transform="translate(' + (cx - 27) + ' ' + (cy - 27) + ') scale(.84375)" color="' + color + '">' + (spool ? spoolSvg(spool.percent) : emptySlotSvg()) + '</g>');
+        parts.push('<text x="' + cx + '" y="' + (y + 88) + '" text-anchor="middle" font-size="12">' + escape(spool ? spool.type : "—") + '</text>');
+        if (spool) parts.push('<text x="' + cx + '" y="' + (y + 102) + '" text-anchor="middle" font-size="11" fill="#b5b5b5">' + spool.percent + '%</text>');
       }
     }
   }
