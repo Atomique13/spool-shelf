@@ -170,7 +170,7 @@ function remainingText(spool) {
 }
 
 const swatches = {
-  black: "#a7adb9", white: "#f5f7fb", gray: "#aab5c2", grey: "#aab5c2",
+  black: "#0b0b0b", white: "#f5f7fb", gray: "#aab5c2", grey: "#aab5c2",
   red: "#ff8080", orange: "#ffb46d", yellow: "#f7de77", green: "#8edb9f",
   blue: "#82baff", cyan: "#78dfe9", teal: "#73d8cb", purple: "#c5a5ff",
   violet: "#c5a5ff", pink: "#f6a9d8", brown: "#c59d84", beige: "#e6ceaa",

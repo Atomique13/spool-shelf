@@ -10,7 +10,7 @@ const output = path.join(root, "_site");
 
 function preview(data) {
   const escape = (text) => String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[char]));
-  const colors = { black: "#a7adb9", white: "#f5f7fb", red: "#ff8080", orange: "#ffb46d", yellow: "#f7de77", green: "#8edb9f", blue: "#82baff", purple: "#c5a5ff", pink: "#f6a9d8", silver: "#c1cad8", gold: "#f3ca74", beige: "#e6ceaa", teal: "#73d8cb" };
+  const colors = { black: "#0b0b0b", white: "#f5f7fb", red: "#ff8080", orange: "#ffb46d", yellow: "#f7de77", green: "#8edb9f", blue: "#82baff", purple: "#c5a5ff", pink: "#f6a9d8", silver: "#c1cad8", gold: "#f3ca74", beige: "#e6ceaa", teal: "#73d8cb" };
   const occupied = new Map(data.spools.filter((spool) => spool.rackSlot).map((spool) => [spool.rackSlot, spool]));
   const kg = data.spools.reduce((total, spool) => total + spool.percent / 100, 0);
   const icon = fs.readFileSync(path.join(root, "assets/icon.svg"), "utf8").replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
